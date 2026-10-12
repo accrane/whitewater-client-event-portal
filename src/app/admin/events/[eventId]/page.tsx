@@ -26,10 +26,6 @@ import {
 } from "@/lib/admin/contracts";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
 import {
-  buildChecklistReviewSummary,
-  getChecklistReviewClassName,
-} from "@/lib/admin/checklist-review-presenters";
-import {
   buildUploadReviewSummary,
   formatUploadFileSize,
   getUploadReviewClassName,
@@ -41,12 +37,11 @@ import {
   getVendorReviewClassName,
   isClientSubmittedVendorNeedingReview,
 } from "@/lib/admin/vendor-submission-presenters";
-import {
-  listActiveChecklistTemplates,
-  listEventChecklistItems,
-  type AdminChecklistTemplateOption,
-  type AdminEventChecklistItem,
-} from "@/lib/admin/checklist-templates";
+import { getEventChecklistSections } from "@/lib/admin/checklist-sections";
+import type {
+  ChecklistSectionStatus,
+  EventChecklistSection,
+} from "@/lib/checklist";
 import {
   getAdminEventById,
   listEventUploads,
@@ -58,7 +53,6 @@ import {
   buildPortalUrlForOrigin,
 } from "@/lib/admin/portal-urls";
 import { getUserRole } from "@/lib/admin/users";
-import { formatDisplayDate } from "@/lib/dates";
 import type { PortalCardKey } from "@/lib/portal-cards";
 import {
   eventDayList,
@@ -83,13 +77,11 @@ import { syncEventFromGhl } from "@/lib/ghl/event-sync";
 import { listGhlCoordinatorUsers } from "@/lib/ghl/location-data";
 
 import {
-  applyChecklistTemplateAction,
   deleteEventAction,
   launchPortalAction,
   reviewFacilitatorAction,
   reviewUploadAction,
   reviewVendorSubmissionAction,
-  updateChecklistItemAction,
   updateEventCoordinatorAction,
   updateEventDetailsAction,
   updateEventFacilitatorAction,
@@ -249,8 +241,7 @@ export default async function AdminEventDetailPage({
 
   const [
     event,
-    checklistItems,
-    checklistTemplates,
+    checklistSections,
     vendors,
     uploads,
     rooms,
@@ -259,8 +250,7 @@ export default async function AdminEventDetailPage({
     contracts,
   ] = await Promise.all([
     getAdminEventById(eventId),
-    listEventChecklistItems(eventId),
-    listActiveChecklistTemplates(),
+    getEventChecklistSections(eventId),
     listEventVendors(eventId),
     listEventUploads(eventId),
     listRooms(),
@@ -691,11 +681,9 @@ export default async function AdminEventDetailPage({
         Client Event
       </h2>
 
-      <ChecklistSetupSection
+      <ChecklistSummarySection
         eventId={event.id}
-        eventStatus={event.status}
-        items={checklistItems}
-        templates={checklistTemplates}
+        sections={checklistSections}
       />
 
       <VendorSubmissionsSection eventId={event.id} vendors={vendors} />
@@ -1295,190 +1283,83 @@ function RoomBookingRow({
   );
 }
 
-type ChecklistSetupSectionProps = {
-  eventId: string;
-  eventStatus: keyof typeof statusLabels;
-  items: AdminEventChecklistItem[];
-  templates: AdminChecklistTemplateOption[];
+const checklistSectionStatusLabels: Record<ChecklistSectionStatus, string> = {
+  open: "Open for client",
+  ready_for_review: "Ready for review",
+  complete: "Complete",
 };
 
-function ChecklistSetupSection({
+const checklistSectionStatusTones: Record<ChecklistSectionStatus, BadgeTone> = {
+  open: "neutral",
+  ready_for_review: "warning",
+  complete: "success",
+};
+
+// Read-only view of the checklist built on the Checklist tab: the same
+// sections the client sees on their portal, with each one's status.
+function ChecklistSummarySection({
   eventId,
-  eventStatus,
-  items,
-  templates,
-}: ChecklistSetupSectionProps) {
-  const canApplyTemplate = eventStatus === "draft" && items.length === 0;
-  const reviewSummary = buildChecklistReviewSummary(items);
+  sections,
+}: {
+  eventId: string;
+  sections: EventChecklistSection[];
+}) {
+  const reviewCount = sections.filter(
+    (section) => section.status === "ready_for_review",
+  ).length;
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-slate-950">
-            Checklist setup
-          </h2>
-          <p className="mt-2 text-sm leading-6 text-slate-600">
-            Apply one seeded template, then make event-specific coordinator edits to
-            item status, title, description, and visibility. Reordering and full
-            template editing are intentionally deferred.
+          <h2 className="text-lg font-semibold text-slate-950">Checklist</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            The sections on the client&apos;s Action checklist. Apply the
+            template, edit sections and set their status on the Checklist tab.
           </p>
         </div>
-        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
-          {items.length} item{items.length === 1 ? "" : "s"}
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+            {sections.length} section{sections.length === 1 ? "" : "s"}
+          </span>
+          <ButtonLink
+            href={`/admin/events/${eventId}/checklist`}
+            variant="secondary"
+          >
+            {sections.length > 0 ? "Edit checklist" : "Set up checklist"}
+          </ButtonLink>
+        </div>
       </div>
 
-      {items.length > 0 ? (
-        <div
-          className={
-            reviewSummary.hasItemsNeedingReview
-              ? "mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900"
-              : "mt-5 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700"
-          }
-        >
-          <p className="font-semibold">{reviewSummary.label}</p>
-          {reviewSummary.hasItemsNeedingReview ? (
-            <p className="mt-1">
-              Client-submitted items are highlighted below. Review them and set
-              status to Completed when coordinator approval is done.
-            </p>
-          ) : null}
-        </div>
+      {reviewCount > 0 ? (
+        <p className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-900">
+          {reviewCount} section{reviewCount === 1 ? "" : "s"} marked ready by
+          the client and waiting for your review.
+        </p>
       ) : null}
 
-      {items.length > 0 ? (
-        <ul className="mt-5 divide-y divide-slate-200">
-          {items.map((item) => (
-            <li className="py-4" key={item.id}>
-              <form
-                action={updateChecklistItemAction}
-                className={getChecklistReviewClassName(item.status)}
-              >
-                {item.status === "needs_review" ? (
-                  <p className="rounded-xl bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">
-                    Needs coordinator review from client submission
-                  </p>
-                ) : null}
-                <input name="eventId" type="hidden" value={eventId} />
-                <input name="itemId" type="hidden" value={item.id} />
-                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
-                  <label className="grid gap-2 text-sm font-semibold text-slate-700">
-                    Item title
-                    <input
-                      className="rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal text-slate-950"
-                      name="title"
-                      required
-                      type="text"
-                      defaultValue={item.title}
-                    />
-                  </label>
-                  <label className="grid gap-2 text-sm font-semibold text-slate-700">
-                    Status
-                    <select
-                      className="rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal text-slate-950"
-                      name="status"
-                      defaultValue={item.status}
-                    >
-                      <option value="not_completed">Not completed</option>
-                      <option value="needs_review">Needs review</option>
-                      <option value="completed">Completed</option>
-                      <option value="not_applicable">Not applicable</option>
-                    </select>
-                  </label>
-                </div>
-                <label className="grid gap-2 text-sm font-semibold text-slate-700">
-                  Description
-                  <textarea
-                    className="min-h-24 rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal text-slate-950"
-                    name="description"
-                    defaultValue={item.description ?? ""}
-                  />
-                </label>
-                <div className="flex flex-wrap items-center gap-4 text-sm text-slate-700">
-                  <label className="inline-flex items-center gap-2">
-                    <input
-                      className="h-4 w-4 rounded border-slate-300"
-                      defaultChecked={item.required}
-                      name="required"
-                      type="checkbox"
-                    />
-                    Required
-                  </label>
-                  <label className="inline-flex items-center gap-2">
-                    <input
-                      className="h-4 w-4 rounded border-slate-300"
-                      defaultChecked={item.clientVisible}
-                      name="clientVisible"
-                      type="checkbox"
-                    />
-                    Client-visible
-                  </label>
-                </div>
-                <dl className="grid gap-3 text-sm text-slate-600 sm:grid-cols-3">
-                  <ChecklistMeta
-                    label="Due date"
-                    value={formatNullableDate(item.dueDate)}
-                  />
-                  <ChecklistMeta
-                    label="Completion"
-                    value={formatStatusLabel(item.completionMode)}
-                  />
-                  <ChecklistMeta
-                    label="Client can complete"
-                    value={item.clientCompletable ? "Yes" : "No"}
-                  />
-                </dl>
-                <div>
-                  <button className={buttonClasses("primary")} type="submit">
-                    Save checklist item
-                  </button>
-                </div>
-              </form>
+      {sections.length > 0 ? (
+        <ul className="mt-4 divide-y divide-slate-200">
+          {sections.map((section) => (
+            <li
+              className="flex flex-wrap items-center justify-between gap-2 py-2.5"
+              key={section.id}
+            >
+              <span className="text-sm text-slate-800">{section.title}</span>
+              <StatusBadge tone={checklistSectionStatusTones[section.status]}>
+                {checklistSectionStatusLabels[section.status]}
+              </StatusBadge>
             </li>
           ))}
         </ul>
       ) : (
         <div className="mt-5 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-5">
           <p className="text-sm text-slate-700">
-            No event-specific checklist items have been applied yet.
+            No checklist sections yet. Open the Checklist tab to apply the
+            template or add sections.
           </p>
         </div>
       )}
-
-      {canApplyTemplate ? (
-        templates.length > 0 ? (
-          <form
-            action={applyChecklistTemplateAction}
-            className="mt-5 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end"
-          >
-            <input name="eventId" type="hidden" value={eventId} />
-            <label className="grid gap-2 text-sm font-semibold text-slate-700">
-              Checklist template
-              <select
-                className="rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal text-slate-950"
-                name="templateId"
-                required
-              >
-                {templates.map((template) => (
-                  <option key={template.id} value={template.id}>
-                    {template.name}
-                    {template.eventType ? ` — ${template.eventType}` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button className={buttonClasses("primary")} type="submit">
-              Apply template
-            </button>
-          </form>
-        ) : (
-          <p className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-            No active checklist templates are available yet. Apply the local
-            seed or add real templates before setting up this event checklist.
-          </p>
-        )
-      ) : null}
     </section>
   );
 }
@@ -1792,17 +1673,6 @@ function DetailRow({ label, value, copyable, link }: DetailRowProps) {
       </dd>
     </div>
   );
-}
-
-function formatNullableDate(date: string | null): string {
-  return date ? formatDisplayDate(date) : "Not set";
-}
-
-function formatStatusLabel(value: string): string {
-  return value
-    .split("_")
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
 }
 
 function formatNullableDateTime(date: string | null): string {
