@@ -11,6 +11,8 @@ export const PORTAL_CARDS = [
   { key: "documents", label: "Documents and payment" },
   { key: "facilitator", label: "Event facilitator" },
   { key: "vendors", label: "Vendors and uploads" },
+  { key: "room_layout", label: "Room layout" },
+  { key: "meals", label: "Meal times and selections" },
 ] as const;
 
 export type PortalCardKey = (typeof PORTAL_CARDS)[number]["key"];

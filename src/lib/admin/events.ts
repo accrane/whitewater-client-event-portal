@@ -7,6 +7,7 @@ import {
   writeOpportunityEventDetails,
   writeOpportunityFacilitator,
 } from "@/lib/ghl/opportunity-sync";
+import { normalizeMealPlan, type MealPlan } from "@/lib/meal-plan";
 import {
   normalizeHiddenPortalCards,
   type PortalCardKey,
@@ -90,6 +91,8 @@ export type AdminEventDetail = AdminEventListItem & {
   contactPhone: string | null;
   // Client portal cards switched off for this event (keys from PORTAL_CARDS).
   hiddenPortalCards: PortalCardKey[];
+  // Planned menu: meals with a time and the catering items under each.
+  mealPlan: MealPlan;
 };
 
 export type AdminEventVendor = {
@@ -1004,6 +1007,7 @@ function mapEventRowToDetail(row: EventRow): AdminEventDetail {
     contactEmail: snapshot.contact?.email ?? null,
     contactPhone: snapshot.contact?.phone ?? null,
     hiddenPortalCards: normalizeHiddenPortalCards(row.portal_hidden_cards),
+    mealPlan: normalizeMealPlan(row.meal_plan),
   };
 }
 

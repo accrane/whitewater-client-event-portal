@@ -4,6 +4,7 @@ import { after } from "next/server";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { ClientCardToggles } from "@/components/admin/client-card-toggles";
+import { MealPlanEditor } from "@/components/admin/meal-plan-editor";
 import { ContactConversationsButton } from "@/components/admin/contact-conversations";
 import { FollowUpPauseButton } from "@/components/admin/follow-up-pause-button";
 import { ContactNotesButton } from "@/components/admin/contact-notes";
@@ -79,9 +80,11 @@ import { listGhlCoordinatorUsers } from "@/lib/ghl/location-data";
 import {
   deleteEventAction,
   launchPortalAction,
+  loadMealCatalogAction,
   reviewFacilitatorAction,
   reviewUploadAction,
   reviewVendorSubmissionAction,
+  saveMealPlanAction,
   updateEventCoordinatorAction,
   updateEventDetailsAction,
   updateEventFacilitatorAction,
@@ -676,6 +679,39 @@ export default async function AdminEventDetailPage({
           capacity: room.capacity,
         }))}
       />
+
+      <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-3">
+        <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+          <h2 className="text-lg font-semibold text-slate-950">Room layout</h2>
+          <p className="mt-1 text-sm text-slate-600">
+            How each room should be set up for this event.
+          </p>
+          <p className="mt-4 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-5 text-sm text-slate-700">
+            Nothing to fill in here yet. What this box collects is still being
+            decided.
+          </p>
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 lg:col-span-2">
+          <h2 className="text-lg font-semibold text-slate-950">
+            Meal times and selections
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Plan the menu before the contract: add each meal with its time,
+            then switch on catering items from the PandaDoc list. The client
+            sees the meals and item names on their portal, never the prices.
+          </p>
+          <div className="mt-4">
+            <MealPlanEditor
+              defaultQuantity={event.numberOfGuests}
+              eventId={event.id}
+              loadCatalogAction={loadMealCatalogAction}
+              plan={event.mealPlan}
+              saveAction={saveMealPlanAction}
+            />
+          </div>
+        </section>
+      </div>
 
       <h2 className="pt-2 text-xl font-semibold text-slate-950">
         Client Event

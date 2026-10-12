@@ -156,6 +156,7 @@ export type Database = {
           inquiry_source: "form" | "phone";
           expedited: boolean;
           portal_hidden_cards: string[];
+          meal_plan: Json;
           created_at: string;
           updated_at: string;
         };
@@ -182,6 +183,7 @@ export type Database = {
           inquiry_source?: "form" | "phone";
           expedited?: boolean;
           portal_hidden_cards?: string[];
+          meal_plan?: Json;
           created_at?: string;
           updated_at?: string;
         };

@@ -23,6 +23,12 @@ import {
   type NewRoom,
   type RoomChange,
 } from "@/lib/admin/event-dates";
+import {
+  listMealCatalogItems,
+  saveEventMealPlan,
+  type MealCatalogResult,
+  type SaveMealPlanResult,
+} from "@/lib/admin/meal-plan";
 import { prepareAdminPortalLaunch } from "@/lib/admin/portal-launch";
 import { setEventReservationsStatus } from "@/lib/admin/room-calendar";
 import { getUserRole } from "@/lib/admin/users";
@@ -163,6 +169,34 @@ export async function updatePortalCardsAction(
   await setEventHiddenPortalCards(trimmedEventId, hidden);
 
   revalidatePath(`/admin/events/${trimmedEventId}`);
+}
+
+// The catering items offered in the event's menu builder, read from PandaDoc
+// when the coordinator opens the picker.
+export async function loadMealCatalogAction(): Promise<MealCatalogResult> {
+  await requireStaffUser();
+  return listMealCatalogItems();
+}
+
+// Saves the "Meal times and selections" box. Returns the plan as stored so
+// the form shows the catalog's names and prices, not what was typed.
+export async function saveMealPlanAction(
+  eventId: string,
+  plan: unknown,
+): Promise<SaveMealPlanResult> {
+  const trimmedEventId = String(eventId || "").trim();
+
+  if (!trimmedEventId) {
+    return { ok: false, error: "Unable to save the menu: missing event ID" };
+  }
+
+  await requireStaffUser();
+
+  const result = await saveEventMealPlan(trimmedEventId, plan);
+  if (result.ok) {
+    revalidatePath(`/admin/events/${trimmedEventId}`);
+  }
+  return result;
 }
 
 export async function reviewFacilitatorAction(formData: FormData) {

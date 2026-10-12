@@ -10,6 +10,7 @@ import { listClientContracts } from "@/lib/admin/contracts";
 import type { EventChecklistSection } from "@/lib/checklist";
 import { formatEventDates } from "@/lib/dates/event-dates";
 import { getClientPortalEventByToken } from "@/lib/client/portal";
+import { formatMealTime, sortMealsByTime } from "@/lib/meal-plan";
 import { buildMergeTagContext, resolveMergeTags } from "@/lib/merge-tags";
 import { PORTAL_CARDS, type PortalCardKey } from "@/lib/portal-cards";
 
@@ -277,6 +278,69 @@ export default async function ClientPortalPlaceholderPage({
                     </button>
                   </form>
                 </div>
+              </ClientSectionCard>
+            ) : null}
+
+            {shows("room_layout") ? (
+              <ClientSectionCard
+                description="How your rooms will be set up for the event."
+                title="Room layout"
+              >
+                <p className="text-sm text-slate-600">
+                  Your coordinator will share the room layout here.
+                </p>
+              </ClientSectionCard>
+            ) : null}
+
+            {shows("meals") ? (
+              <ClientSectionCard
+                description="When each meal is served and what's planned for it."
+                title="Meal times and selections"
+              >
+                {event.mealPlan.length > 0 ? (
+                  <ul className="space-y-4">
+                    {sortMealsByTime(event.mealPlan).map((meal) => (
+                      <li
+                        className="rounded-xl border border-slate-200 bg-slate-50 p-4"
+                        key={meal.id}
+                      >
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <h3 className="text-sm font-semibold text-slate-950">
+                            {meal.name || "Meal"}
+                          </h3>
+                          <span className="type-label text-slate-500">
+                            {formatMealTime(meal.time) || "Time to be confirmed"}
+                          </span>
+                        </div>
+                        {meal.items.length > 0 ? (
+                          <ul className="mt-3 space-y-2 text-sm">
+                            {meal.items.map((item) => (
+                              <li key={item.catalogItemId}>
+                                <span className="font-medium text-slate-800">
+                                  {item.name}
+                                </span>
+                                {item.description ? (
+                                  <span className="mt-0.5 block text-xs leading-5 text-slate-500">
+                                    {item.description}
+                                  </span>
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-2 text-sm text-slate-600">
+                            Menu selections to come.
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-slate-600">
+                    Your coordinator will share meal times and menu selections
+                    here.
+                  </p>
+                )}
               </ClientSectionCard>
             ) : null}
 

@@ -12,6 +12,7 @@ import {
 import { buildClientVendorInsert, type ClientVendorSubmissionInput } from "@/lib/client/vendor-submissions";
 import { parseFacilitator, saveEventFacilitator } from "@/lib/admin/events";
 import { normalizeEventEnd } from "@/lib/dates/event-dates";
+import { normalizeMealPlan, type MealPlan } from "@/lib/meal-plan";
 import {
   normalizeHiddenPortalCards,
   type PortalCardKey,
@@ -57,6 +58,9 @@ export type ClientPortalEvent = {
   facilitatorSameAsContact: boolean;
   // Cards the coordinator switched off for this event (keys from PORTAL_CARDS).
   hiddenPortalCards: PortalCardKey[];
+  // Planned menu from the coordinator. Carries catalog prices; the portal
+  // page must not print them.
+  mealPlan: MealPlan;
   checklistItems: ClientChecklistItem[];
   vendors: ClientVendor[];
   uploads: ClientUpload[];
@@ -406,6 +410,7 @@ function mapEventToClientPortalEvent(
     facilitatorStatus: snapshot.facilitator?.status ?? null,
     facilitatorSameAsContact: snapshot.facilitator?.sameAsContact === true,
     hiddenPortalCards: normalizeHiddenPortalCards(event.portal_hidden_cards),
+    mealPlan: normalizeMealPlan(event.meal_plan),
     checklistItems: buildClientChecklistDisplayItems(checklistItems),
     vendors: vendors.map((vendor) => ({
       id: vendor.id,
