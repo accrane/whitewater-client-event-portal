@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 
 import { Button, buttonClasses } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ContractReviewNotesButton } from "@/components/admin/contract-review-notes";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
 import type { ContractTemplateOptions } from "@/lib/admin/contracts";
 import {
@@ -63,6 +64,7 @@ const statusTones: Record<EventContract["status"], BadgeTone> = {
   draft: "neutral",
   creating: "info",
   approval: "info",
+  rejected: "danger",
   sent: "warning",
   viewed: "info",
   completed: "success",
@@ -202,6 +204,13 @@ function ContractCard({
             <StatusBadge tone={statusTones[contract.status]}>
               {contractStatusLabels[contract.status]}
             </StatusBadge>
+            {contract.status === "rejected" ? (
+              <ContractReviewNotesButton
+                notes={contract.reviewNotes}
+                rejectedAt={contract.rejectedAt}
+                rejectedBy={contract.rejectedBy}
+              />
+            ) : null}
           </div>
           <p className="mt-1 text-xs text-slate-500">
             {contract.recipientName || contract.recipientEmail
@@ -252,6 +261,23 @@ function ContractCard({
         <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
           {error}
         </p>
+      ) : null}
+
+      {contract.status === "rejected" ? (
+        <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-900">
+          <p className="font-semibold">
+            Rejected in PandaDoc&apos;s approval step
+            {contract.rejectedBy ? ` by ${contract.rejectedBy}` : ""}
+            {contract.rejectedAt ? ` on ${formatDateTime(contract.rejectedAt)}` : ""}.
+          </p>
+          <p className="mt-1 whitespace-pre-wrap">
+            {contract.reviewNotes?.trim() || "No notes were added with the rejection."}
+          </p>
+          <p className="mt-1">
+            Edit the contract and re-send it; it goes back through approval
+            before the client can sign.
+          </p>
+        </div>
       ) : null}
 
       {contract.status === "approval" ? (

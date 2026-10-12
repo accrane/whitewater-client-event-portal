@@ -45,6 +45,10 @@ export type Database = {
           revision: number;
           revised_at: string | null;
           revised_by: string | null;
+          review_notes: string | null;
+          rejected_at: string | null;
+          rejected_by: string | null;
+          rejection_notified_at: string | null;
         };
         Insert: {
           id?: string;
@@ -81,6 +85,10 @@ export type Database = {
           revision?: number;
           revised_at?: string | null;
           revised_by?: string | null;
+          review_notes?: string | null;
+          rejected_at?: string | null;
+          rejected_by?: string | null;
+          rejection_notified_at?: string | null;
         };
         Update: {
           id?: string;
@@ -117,6 +125,10 @@ export type Database = {
           revision?: number;
           revised_at?: string | null;
           revised_by?: string | null;
+          review_notes?: string | null;
+          rejected_at?: string | null;
+          rejected_by?: string | null;
+          rejection_notified_at?: string | null;
         };
         Relationships: [];
       };
@@ -1031,6 +1043,7 @@ export type Database = {
         | "draft"
         | "creating"
         | "approval"
+        | "rejected"
         | "sent"
         | "viewed"
         | "completed"

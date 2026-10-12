@@ -33,6 +33,11 @@ const statusCopy: Record<
     label: "Being finalized",
     tone: "border-slate-300 bg-slate-100 text-slate-700",
   },
+  // Rejected inside the approval step: the coordinator is reworking it.
+  rejected: {
+    label: "Being finalized",
+    tone: "border-slate-300 bg-slate-100 text-slate-700",
+  },
   sent: {
     label: "Ready to sign",
     tone: "border-amber-200 bg-amber-50 text-amber-900",

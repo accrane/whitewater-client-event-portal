@@ -1,4 +1,8 @@
 import {
+  readApprovalRejection,
+  type ContractApprovalRejection,
+} from "@/lib/contracts/shared";
+import {
   pandaDocDownload,
   pandaDocRequest,
   type PandaDocResult,
@@ -284,6 +288,9 @@ export type PandaDocDocumentDetails = {
   status: string;
   dateCompleted: string | null;
   grandTotal: number | null;
+  // The approver's rejection (user + optional note) when the approval
+  // workflow turned the document down; null otherwise.
+  rejection: ContractApprovalRejection | null;
   recipients: {
     email: string | null;
     hasCompleted: boolean;
@@ -300,6 +307,7 @@ export async function getPandaDocDocumentDetails(
     status?: string;
     date_completed?: string | null;
     grand_total?: { amount?: string | number; currency?: string } | null;
+    approval_execution?: unknown;
     recipients?: {
       email?: string;
       has_completed?: boolean;
@@ -326,6 +334,7 @@ export async function getPandaDocDocumentDetails(
       id: data.id ?? documentId,
       status: data.status ?? "",
       dateCompleted: data.date_completed ?? null,
+      rejection: readApprovalRejection(data.approval_execution),
       grandTotal,
       recipients: (data.recipients ?? []).map((recipient) => ({
         email: recipient.email ?? null,

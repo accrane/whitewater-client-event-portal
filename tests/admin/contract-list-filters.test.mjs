@@ -176,3 +176,16 @@ test("managers see every coordinator's contracts; coordinators only their own", 
     [],
   );
 });
+
+test("a rejected contract is open, in its own group, sorted right after approvals", () => {
+  assert.equal(contractTab("rejected"), "open");
+  assert.equal(contractStatusGroup("rejected", "document.rejected"), "rejected");
+  assert.equal(parseContractListFilters({ status: "rejected" }).status, "rejected");
+  const rejected = { ...awaitingApproval, status: "rejected", pandadocStatus: "document.rejected" };
+  assert.equal(matchesContractFilters(rejected, { ...base, status: "rejected" }, null), true);
+  assert.equal(matchesContractFilters(rejected, { ...base, status: "needs_approval" }, null), false);
+  const row = (id, status) => ({ id, name: "c", status, pandadocStatus: null, recipientName: null, amount: null, event: samEvent });
+  const ids = sortContracts([row("s", "sent"), row("r", "rejected"), row("a", "approval")], { key: "status", dir: "asc" }).map((c) => c.id);
+  assert.deepEqual(ids, ["a", "r", "s"]);
+});
+

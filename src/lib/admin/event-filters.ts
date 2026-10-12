@@ -290,6 +290,7 @@ export type ContractListTab = "open" | "history";
 // Status groups as the page offers them; each maps to contract statuses.
 export type ContractStatusGroup =
   | "needs_approval"
+  | "rejected"
   | "awaiting_signature"
   | "viewed"
   | "failed"
@@ -304,6 +305,7 @@ export const CONTRACT_STATUS_GROUPS: Record<
 > = {
   open: [
     { key: "needs_approval", label: "Needs approval" },
+    { key: "rejected", label: "Rejected by manager" },
     { key: "awaiting_signature", label: "Awaiting signature" },
     { key: "viewed", label: "Viewed by customer" },
     { key: "failed", label: "Failed / draft" },
@@ -335,7 +337,7 @@ export type FilterableContract = {
 };
 
 // Statuses that count as still open (not signed, declined, or voided).
-export const OPEN_STATUSES = ["draft", "creating", "approval", "sent", "viewed", "error"];
+export const OPEN_STATUSES = ["draft", "creating", "approval", "rejected", "sent", "viewed", "error"];
 
 export function contractTab(status: string): ContractListTab {
   return OPEN_STATUSES.includes(status) ? "open" : "history";
@@ -371,6 +373,8 @@ export function contractStatusGroup(
   switch (status) {
     case "approval":
       return "needs_approval";
+    case "rejected":
+      return "rejected";
     case "sent":
       return "awaiting_signature";
     case "viewed":
@@ -526,6 +530,7 @@ export function nextContractSort(
 // contract moves through them.
 const STATUS_GROUP_ORDER: ContractStatusGroup[] = [
   "needs_approval",
+  "rejected",
   "failed",
   "awaiting_signature",
   "viewed",

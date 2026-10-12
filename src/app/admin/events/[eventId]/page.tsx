@@ -463,7 +463,8 @@ export default async function AdminEventDetailPage({
                       contract.status === "completed"
                         ? "success"
                         : contract.status === "error" ||
-                            contract.status === "declined"
+                            contract.status === "declined" ||
+                            contract.status === "rejected"
                           ? "danger"
                           : contract.status === "voided"
                             ? "neutral"

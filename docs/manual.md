@@ -440,6 +440,16 @@ sitting in another table.
   **Contracts** page, where anything waiting sits at the top of Open with an
   **Approve in PandaDoc** button; once approved, the portal sends it to the
   client on the next refresh.
+- **If the manager rejects it** in PandaDoc (with or without a note), the
+  portal picks that up on its next refresh: the contract shows
+  **Rejected by manager** with a small note icon beside the badge — click
+  it to read the manager's notes, who rejected it, and when — and the
+  event's coordinator gets an email with the same notes and a link to the
+  contracts. The event's Contracts tab shows the notes in full under the
+  contract. Edit the contract and re-send it; it goes back through
+  approval, and the rejection and notes clear once it's on its way. On the
+  Contracts page, rejected contracts have their own status filter and sort
+  together right after the ones waiting for approval.
 - **Event value = contracts combined.** After every contract is created,
   edited, or changes status, the event's **Value** becomes the sum of its
   live contracts (declined, voided, and failed ones don't count) and is
@@ -635,7 +645,9 @@ Payment, the wedding ones) work as they are. If you build a new one:
   Name, Date) are filled too.
 - If the template has an **approval workflow**, contracts pause at
   *Awaiting PandaDoc approval* until a manager approves them in PandaDoc
-  (the **Contracts** page lists them first, with a direct link).
+  (the **Contracts** page lists them first, with a direct link). A
+  rejection in PandaDoc comes back as **Rejected by manager**, with the
+  manager's notes behind the note icon and emailed to the coordinator.
 - If the template has a **payment step**, clients are asked to pay right
   after signing, and that payment is what books the rooms. Leave it on for
   groups that pay by check too: they close the payment screen and you mark

@@ -113,11 +113,19 @@ export type EventContract = {
   revision: number;
   revisedAt: string | null;
   revisedBy: string | null;
+  // Set while a manager's PandaDoc approval rejection stands: their note
+  // (may be empty — the note is optional in PandaDoc), who, and when the
+  // portal first saw it. Cleared when the contract is edited and re-sent.
+  reviewNotes: string | null;
+  rejectedAt: string | null;
+  rejectedBy: string | null;
 };
 
 // Statuses where PandaDoc can still change its mind; others are final.
+// "rejected" stays open so a resubmit made inside PandaDoc is picked up.
 export const OPEN_CONTRACT_STATUSES: ContractStatus[] = [
   "approval",
+  "rejected",
   "sent",
   "viewed",
 ];
@@ -224,6 +232,7 @@ export function failedSignedContractSteps(
 export const EDITABLE_CONTRACT_STATUSES: ContractStatus[] = [
   "draft",
   "approval",
+  "rejected",
   "sent",
   "viewed",
 ];
@@ -232,6 +241,7 @@ export const contractStatusLabels: Record<ContractStatus, string> = {
   draft: "Draft",
   creating: "Creating in PandaDoc…",
   approval: "Awaiting PandaDoc approval",
+  rejected: "Rejected by manager",
   sent: "Awaiting signature",
   viewed: "Viewed by customer",
   completed: "Signed",
@@ -355,3 +365,43 @@ export type ClientContract = {
   // Paid in PandaDoc or paying by check, so the rooms are (being) booked.
   paymentReceived: boolean;
 };
+
+// The approver's decision on a rejected document, read from PandaDoc's
+// approval_execution (document details). A workflow has one or more steps;
+// the rejecting step carries reject_user and reject_message (the note the
+// approver may add — optional in PandaDoc, so it can be empty). Null when
+// no step was rejected. Import-free so it can be tested directly.
+export type ContractApprovalRejection = {
+  byName: string | null;
+  byEmail: string | null;
+  message: string | null;
+};
+
+export function readApprovalRejection(
+  approvalExecution: unknown,
+): ContractApprovalRejection | null {
+  if (!approvalExecution || typeof approvalExecution !== "object") return null;
+  const steps = (approvalExecution as { steps?: unknown }).steps;
+  if (!Array.isArray(steps)) return null;
+  for (const step of steps) {
+    if (!step || typeof step !== "object") continue;
+    const user = (step as { reject_user?: unknown }).reject_user;
+    if (!user || typeof user !== "object") continue;
+    const { first_name, last_name, email } = user as {
+      first_name?: unknown;
+      last_name?: unknown;
+      last_name_?: unknown;
+      email?: unknown;
+    };
+    const text = (value: unknown) =>
+      typeof value === "string" && value.trim() ? value.trim() : null;
+    const name = [text(first_name), text(last_name)].filter(Boolean).join(" ");
+    const message = (step as { reject_message?: unknown }).reject_message;
+    return {
+      byName: name || null,
+      byEmail: text(email),
+      message: text(message),
+    };
+  }
+  return null;
+}

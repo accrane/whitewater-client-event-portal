@@ -298,7 +298,10 @@ export function contractDeadlineState(
 
   if (signed.length === 0) {
     if (live.length === 0) return "no_contract";
-    return live.some((contract) => contract.status === "approval")
+    // A rejected contract is back with the coordinator before approval.
+    return live.some(
+      (contract) => contract.status === "approval" || contract.status === "rejected",
+    )
       ? "awaiting_approval"
       : "awaiting_signature";
   }

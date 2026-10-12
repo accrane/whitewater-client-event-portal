@@ -2,6 +2,7 @@ import Link from "next/link";
 import { after } from "next/server";
 
 import { AdminShell } from "@/components/admin/admin-shell";
+import { ContractReviewNotesButton } from "@/components/admin/contract-review-notes";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
@@ -53,6 +54,7 @@ const statusTone: Record<string, BadgeTone> = {
   draft: "neutral",
   creating: "neutral",
   approval: "warning",
+  rejected: "danger",
   sent: "neutral",
   viewed: "warning",
   completed: "success",
@@ -86,6 +88,13 @@ function statusDetail(contract: AdminContractListItem): string | null {
       return contract.sentAt ? `Sent ${shortDate(contract.sentAt)}` : null;
     case "approval":
       return "Waiting for a manager in PandaDoc";
+    case "rejected":
+      return [
+        contract.rejectedAt ? `Rejected ${shortDate(contract.rejectedAt)}` : "Rejected",
+        contract.rejectedBy ? `by ${contract.rejectedBy}` : null,
+      ]
+        .filter(Boolean)
+        .join(" ");
     case "error":
       return contract.lastError ? contract.lastError.slice(0, 80) : null;
     default:
@@ -437,9 +446,18 @@ function ContractTable({
                     {contract.recipientName || "—"}
                   </td>
                   <td className="px-4 py-3 align-top">
-                    <StatusBadge tone={statusTone[contract.status] ?? "neutral"}>
-                      {group === "unpaid" ? "Signed, unpaid" : contractStatusLabels[contract.status]}
-                    </StatusBadge>
+                    <span className="inline-flex items-center gap-1.5">
+                      <StatusBadge tone={statusTone[contract.status] ?? "neutral"}>
+                        {group === "unpaid" ? "Signed, unpaid" : contractStatusLabels[contract.status]}
+                      </StatusBadge>
+                      {contract.status === "rejected" ? (
+                        <ContractReviewNotesButton
+                          notes={contract.reviewNotes}
+                          rejectedAt={contract.rejectedAt}
+                          rejectedBy={contract.rejectedBy}
+                        />
+                      ) : null}
+                    </span>
                     {detail ? (
                       <p className="mt-1 text-xs text-slate-500">{detail}</p>
                     ) : null}

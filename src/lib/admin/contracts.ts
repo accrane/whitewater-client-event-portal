@@ -6,6 +6,7 @@ import {
   parseGhlSnapshot,
 } from "@/lib/admin/events";
 import { formatDisplayDate } from "@/lib/dates";
+import { notifyContractRejected } from "@/lib/email/notify-contract-rejected";
 import { formatEventDates, normalizeEventEnd } from "@/lib/dates/event-dates";
 import { appConfig } from "@/lib/env";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
@@ -119,6 +120,9 @@ function mapContractRow(
     revision: row.revision,
     revisedAt: row.revised_at,
     revisedBy: row.revised_by,
+    reviewNotes: row.review_notes,
+    rejectedAt: row.rejected_at,
+    rejectedBy: row.rejected_by,
   };
 }
 
@@ -872,6 +876,7 @@ export async function updateEventContract(
 const VALUE_CONTRACT_STATUSES: ContractStatus[] = [
   "draft",
   "approval",
+  "rejected",
   "sent",
   "viewed",
   "completed",
@@ -999,6 +1004,10 @@ function mapPandaDocStatus(raw: string): ContractStatus {
       return "draft";
     case "document.waiting_approval":
       return "approval";
+    // The approval workflow turned it down; the approver's note comes with
+    // the details (approval_execution) and is kept on the row.
+    case "document.rejected":
+      return "rejected";
     case "document.viewed":
       return "viewed";
     // waiting_pay = every recipient signed and PandaDoc is now collecting
@@ -1093,13 +1102,65 @@ export async function syncContractFromPandaDoc(
     patch.completed_at = details.data.dateCompleted ?? now;
   }
   if (
-    ["approval", "sent", "viewed", "completed"].includes(status) &&
+    ["approval", "rejected", "sent", "viewed", "completed"].includes(status) &&
     !row.sent_at
   ) {
     patch.sent_at = now;
   }
+  // A manager's rejection in PandaDoc's approval step: keep their note for
+  // the coordinator and stamp when the portal first saw it. Leaving
+  // "rejected" (the contract edited and re-sent, or resubmitted inside
+  // PandaDoc) clears all of it — the next rejection starts afresh.
+  if (status === "rejected") {
+    const rejection = details.data.rejection;
+    patch.review_notes = rejection?.message ?? null;
+    patch.rejected_by = rejection?.byName ?? rejection?.byEmail ?? null;
+    if (row.status !== "rejected") patch.rejected_at = now;
+  } else if (row.status === "rejected") {
+    patch.review_notes = null;
+    patch.rejected_at = null;
+    patch.rejected_by = null;
+    patch.rejection_notified_at = null;
+  }
 
   let updated = await updateContractRow(row.id, patch);
+
+  if (updated.status === "rejected" && row.status !== "rejected") {
+    await logIntegrationEvent({
+      direction: "PANDADOC_TO_PORTAL",
+      eventType: "contract_rejected",
+      portalEventId: row.event_id,
+      status: "warning",
+      message: `Contract rejected in PandaDoc's approval step${
+        updated.rejected_by ? ` by ${updated.rejected_by}` : ""
+      }.`,
+      details: {
+        contract_id: row.id,
+        pandadoc_document_id: row.pandadoc_document_id,
+        notes: updated.review_notes,
+      },
+    });
+  }
+  // One email per rejection: sent until it succeeds, never again after.
+  if (
+    updated.status === "rejected" &&
+    updated.rejected_at &&
+    (!updated.rejection_notified_at ||
+      updated.rejection_notified_at < updated.rejected_at)
+  ) {
+    const sent = await notifyContractRejected({
+      id: updated.id,
+      eventId: updated.event_id,
+      name: updated.name,
+      reviewNotes: updated.review_notes,
+      rejectedBy: updated.rejected_by,
+    });
+    if (sent) {
+      updated = await updateContractRow(updated.id, {
+        rejection_notified_at: new Date().toISOString(),
+      });
+    }
+  }
 
   if (
     updated.status === "completed" &&
@@ -1148,6 +1209,10 @@ export type AdminContractListItem = {
   updatedAt: string;
   lastError: string | null;
   payByCheckAt: string | null;
+  // The manager's PandaDoc rejection, while it stands (status "rejected").
+  reviewNotes: string | null;
+  rejectedAt: string | null;
+  rejectedBy: string | null;
   event: {
     name: string;
     eventDate: string | null;
@@ -1186,6 +1251,9 @@ export async function listAllContracts(): Promise<AdminContractListItem[]> {
     | "updated_at"
     | "last_error"
     | "pay_by_check_at"
+    | "review_notes"
+    | "rejected_at"
+    | "rejected_by"
   >;
   const rows: ContractListRow[] = [];
   let total = Number.POSITIVE_INFINITY;
@@ -1193,7 +1261,7 @@ export async function listAllContracts(): Promise<AdminContractListItem[]> {
     const { data, error, count } = await supabase
       .from("event_contracts")
       .select(
-        "id, event_id, name, status, pandadoc_status, pandadoc_document_id, recipient_name, subtotal, grand_total, created_at, sent_at, viewed_at, completed_at, updated_at, last_error, pay_by_check_at",
+        "id, event_id, name, status, pandadoc_status, pandadoc_document_id, recipient_name, subtotal, grand_total, created_at, sent_at, viewed_at, completed_at, updated_at, last_error, pay_by_check_at, review_notes, rejected_at, rejected_by",
         { count: "exact" },
       )
       // id breaks created_at ties so pages don't overlap or skip.
@@ -1247,6 +1315,9 @@ export async function listAllContracts(): Promise<AdminContractListItem[]> {
     updatedAt: row.updated_at,
     lastError: row.last_error,
     payByCheckAt: row.pay_by_check_at,
+    reviewNotes: row.review_notes,
+    rejectedAt: row.rejected_at,
+    rejectedBy: row.rejected_by,
     event: events.get(row.event_id) ?? {
       name: "Deleted event",
       eventDate: null,
