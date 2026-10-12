@@ -11,6 +11,7 @@ import type { EventChecklistSection } from "@/lib/checklist";
 import { formatEventDates } from "@/lib/dates/event-dates";
 import { getClientPortalEventByToken } from "@/lib/client/portal";
 import { buildMergeTagContext, resolveMergeTags } from "@/lib/merge-tags";
+import { PORTAL_CARDS, type PortalCardKey } from "@/lib/portal-cards";
 
 import {
   markChecklistSectionReadyAction,
@@ -43,6 +44,14 @@ export default async function ClientPortalPlaceholderPage({
     return <InvalidOrUnavailablePortal token={token} />;
   }
 
+  // Cards the coordinator switched off on the admin event page ("Client Card").
+  const shows = (card: PortalCardKey) =>
+    !event.hiddenPortalCards.includes(card);
+  const showsAnyGridCard = PORTAL_CARDS.some(
+    (card) =>
+      card.key !== "checklist" && card.key !== "contracts" && shows(card.key),
+  );
+
   // Merge tags like {{event.num_attendees}} resolve at view time so the
   // client always sees the latest GHL-synced values.
   const mergeContext = buildMergeTagContext(event);
@@ -65,7 +74,10 @@ export default async function ClientPortalPlaceholderPage({
           <div className="grid gap-4 p-6 sm:grid-cols-3 sm:p-8">
             <SummaryItem
               label="Event date"
-              value={formatEventDates(event.eventDate, event.eventEndDate) || "Not set"}
+              value={
+                formatEventDates(event.eventDate, event.eventEndDate) ||
+                "Not set"
+              }
             />
             <SummaryItem
               label="Arrival time"
@@ -80,288 +92,312 @@ export default async function ClientPortalPlaceholderPage({
 
         {checklist === "received" ? (
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            Checklist update received. Your coordinator will review it before it is
-            marked complete.
+            Checklist update received. Your coordinator will review it before it
+            is marked complete.
           </div>
         ) : null}
 
         {facilitator === "received" ? (
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            Facilitator contact info received. Your coordinator will review it and
-            reach out to coordinate event details.
+            Facilitator contact info received. Your coordinator will review it
+            and reach out to coordinate event details.
           </div>
         ) : null}
 
         {vendor === "received" ? (
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            Vendor information received. Your coordinator will review it before it
-            appears in final event materials.
+            Vendor information received. Your coordinator will review it before
+            it appears in final event materials.
           </div>
         ) : null}
 
         {upload === "received" ? (
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            File received. Your coordinator will review it before using it in final
-            event materials.
+            File received. Your coordinator will review it before using it in
+            final event materials.
           </div>
         ) : null}
 
-        <ClientChecklistAccordion sections={checklistSections} token={token} />
+        {shows("checklist") ? (
+          <ClientChecklistAccordion
+            sections={checklistSections}
+            token={token}
+          />
+        ) : null}
 
-        <ClientSectionCard
-          description="Your event contracts. Review each one and sign it right here — no separate email or account needed."
-          title="Contracts"
-        >
-          <ClientContractSigner contracts={contracts} token={token} />
-        </ClientSectionCard>
-
-        <div className="grid gap-5 lg:grid-cols-2">
+        {shows("contracts") ? (
           <ClientSectionCard
-            description="Your event type, payment status, and main planning details."
-            title="Event summary"
+            description="Your event contracts. Review each one and sign it right here — no separate email or account needed."
+            title="Contracts"
           >
-            <DetailList
-              rows={[
-                ["Event type", event.eventType],
-                ["Payment status", event.paymentStatus],
-                ["Event date", formatEventDates(event.eventDate, event.eventEndDate) || "Not set"],
-                [
-                  "Activity passes",
-                  formatNullableCount(event.activityPassCount),
-                ],
-                [
-                  "Parking passes",
-                  formatNullableCount(event.numberOfParkingPasses),
-                ],
-                [
-                  "Storage bins",
-                  formatNullableCount(event.numberOfStorageBins),
-                ],
-              ]}
-            />
+            <ClientContractSigner contracts={contracts} token={token} />
           </ClientSectionCard>
+        ) : null}
 
-          <ClientSectionCard
-            description="Use your normal coordinator contact channels for questions."
-            title="Coordinator contact"
-          >
-            <DetailList
-              rows={[
-                ["Name", event.coordinatorName],
-                ["Email", event.coordinatorEmail],
-                ["Phone", event.coordinatorPhone],
-              ]}
-            />
-          </ClientSectionCard>
-
-          <ClientSectionCard
-            description="Links synced from GoHighLevel for proposal, contract, invoice, and payment."
-            title="Documents and payment"
-          >
-            <LinkList
-              links={[
-                ["Proposal", event.proposalUrl],
-                ["Revised proposal", event.revisedProposalUrl],
-                ["Contract", event.contractUrl],
-                ["Invoice", event.invoiceUrl],
-                ["Payment", event.paymentUrl],
-              ]}
-            />
-          </ClientSectionCard>
-
-          <ClientSectionCard
-            description="If someone besides you will run point on event day, share their contact info so our team can coordinate with them directly."
-            title="Event facilitator"
-          >
-            <div className="space-y-4">
-              {event.facilitatorName || event.facilitatorSameAsContact ? (
-                <div className="rounded-xl border border-slate-200 bg-white p-4">
-                  <p className="text-sm font-semibold text-slate-950">
-                    {event.facilitatorSameAsContact
-                      ? `Same as your main contact${
-                          event.facilitatorName
-                            ? ` (${event.facilitatorName})`
-                            : ""
-                        }`
-                      : event.facilitatorName}
-                  </p>
-                  {!event.facilitatorSameAsContact ? (
-                    <p className="mt-1 text-sm text-slate-600">
-                      {[event.facilitatorEmail, event.facilitatorPhone]
-                        .filter(Boolean)
-                        .join(" · ") || "No contact details on file"}
-                    </p>
-                  ) : null}
-                  <p className="mt-2 text-xs text-slate-500">
-                    {event.facilitatorStatus === "needs_review"
-                      ? "Submitted — waiting on coordinator review."
-                      : "On file with your coordinator."}{" "}
-                    Submit the form again to update it.
-                  </p>
-                </div>
-              ) : null}
-              <form
-                action={submitFacilitatorAction}
-                className="grid gap-3 rounded-xl bg-slate-50 p-4"
+        {showsAnyGridCard ? (
+          <div className="grid gap-5 lg:grid-cols-2">
+            {shows("summary") ? (
+              <ClientSectionCard
+                description="Your event type, payment status, and main planning details."
+                title="Event summary"
               >
-                <input name="token" type="hidden" value={token} />
-                <label className="peer flex items-start gap-2 text-sm font-semibold text-slate-700">
-                  <input
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300"
-                    defaultChecked={event.facilitatorSameAsContact}
-                    name="sameAsContact"
-                    type="checkbox"
-                  />
-                  Same as our current contact — the person you&apos;ve been
-                  working with will also run the event day.
-                </label>
-                <div className="grid gap-3 peer-has-checked:hidden sm:grid-cols-2">
-                  <ClientInput
-                    defaultValue={event.facilitatorName}
-                    label="Name"
-                    name="name"
-                    placeholder="Facilitator's full name"
-                  />
-                  <ClientInput
-                    defaultValue={event.facilitatorEmail}
-                    label="Email"
-                    name="email"
-                    placeholder="facilitator@example.com"
-                    type="email"
-                  />
-                  <ClientInput
-                    defaultValue={event.facilitatorPhone}
-                    label="Phone"
-                    name="phone"
-                    placeholder="Phone number"
-                  />
-                </div>
-                <button
-                  className="justify-self-start rounded-md border border-[var(--brand-border)] bg-[var(--brand)] px-4 py-2 text-sm font-medium text-[var(--brand-foreground)] transition hover:bg-[var(--brand-hover)]"
-                  type="submit"
-                >
-                  {event.facilitatorName || event.facilitatorSameAsContact
-                    ? "Update facilitator info"
-                    : "Submit facilitator info"}
-                </button>
-              </form>
-            </div>
-          </ClientSectionCard>
-
-          <ClientSectionCard
-            description="Share vendor contact details and event files with your coordinator for review."
-            title="Vendors and uploads"
-          >
-            <div className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <CountPill count={event.vendors.length} label="vendors" />
-                <CountPill
-                  count={event.uploads.length}
-                  label="recent uploads"
+                <DetailList
+                  rows={[
+                    ["Event type", event.eventType],
+                    ["Payment status", event.paymentStatus],
+                    [
+                      "Event date",
+                      formatEventDates(event.eventDate, event.eventEndDate) ||
+                        "Not set",
+                    ],
+                    [
+                      "Activity passes",
+                      formatNullableCount(event.activityPassCount),
+                    ],
+                    [
+                      "Parking passes",
+                      formatNullableCount(event.numberOfParkingPasses),
+                    ],
+                    [
+                      "Storage bins",
+                      formatNullableCount(event.numberOfStorageBins),
+                    ],
+                  ]}
                 />
-              </div>
-              <form
-                action={submitVendorAction}
-                className="grid gap-3 rounded-xl bg-slate-50 p-4"
+              </ClientSectionCard>
+            ) : null}
+
+            {shows("coordinator") ? (
+              <ClientSectionCard
+                description="Use your normal coordinator contact channels for questions."
+                title="Coordinator contact"
               >
-                <input name="token" type="hidden" value={token} />
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <ClientInput
-                    label="Vendor type"
-                    name="vendorType"
-                    placeholder="Caterer, florist, DJ..."
-                  />
-                  <ClientInput
-                    label="Company name"
-                    name="companyName"
-                    placeholder="Vendor company"
-                  />
-                  <ClientInput
-                    label="Contact name"
-                    name="contactName"
-                    placeholder="Primary contact"
-                  />
-                  <ClientInput
-                    label="Email"
-                    name="email"
-                    placeholder="vendor@example.com"
-                    type="email"
-                  />
-                  <ClientInput
-                    label="Phone"
-                    name="phone"
-                    placeholder="Phone number"
-                  />
-                </div>
-                <label className="grid gap-2 text-sm font-semibold text-slate-700">
-                  Notes
-                  <textarea
-                    className="min-h-24 rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal text-slate-950"
-                    name="notes"
-                    placeholder="Anything your coordinator should know"
-                  />
-                </label>
-                <button
-                  className="justify-self-start rounded-md border border-[var(--brand-border)] bg-[var(--brand)] px-4 py-2 text-sm font-medium text-[var(--brand-foreground)] transition hover:bg-[var(--brand-hover)]"
-                  type="submit"
-                >
-                  Submit vendor info
-                </button>
-              </form>
-              <form
-                action={uploadFileAction}
-                className="grid gap-3 rounded-xl bg-slate-50 p-4"
+                <DetailList
+                  rows={[
+                    ["Name", event.coordinatorName],
+                    ["Email", event.coordinatorEmail],
+                    ["Phone", event.coordinatorPhone],
+                  ]}
+                />
+              </ClientSectionCard>
+            ) : null}
+
+            {shows("documents") ? (
+              <ClientSectionCard
+                description="Links synced from GoHighLevel for proposal, contract, invoice, and payment."
+                title="Documents and payment"
               >
-                <input name="token" type="hidden" value={token} />
-                <label className="grid gap-2 text-sm font-semibold text-slate-700">
-                  Upload file
-                  <input
-                    accept="application/pdf,image/jpeg,image/png,image/heic,image/heif"
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal text-slate-950"
-                    name="file"
-                    required
-                    type="file"
-                  />
-                </label>
-                <p className="text-xs leading-5 text-slate-500">
-                  Accepted files: PDF, JPG, PNG, HEIC, or HEIF up to 25 MB.
-                  Uploads are private and require coordinator review.
-                </p>
-                <button
-                  className="justify-self-start rounded-md border border-[var(--brand-border)] bg-[var(--brand)] px-4 py-2 text-sm font-medium text-[var(--brand-foreground)] transition hover:bg-[var(--brand-hover)]"
-                  type="submit"
-                >
-                  Upload file for review
-                </button>
-              </form>
-              {event.uploads.length > 0 ? (
-                <div className="rounded-xl border border-slate-200 bg-white p-4">
-                  <h3 className="text-sm font-semibold text-slate-950">
-                    Recent uploads
-                  </h3>
-                  <ul className="mt-3 space-y-2 text-sm text-slate-600">
-                    {event.uploads.map((uploadedFile) => (
-                      <li
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
-                        key={uploadedFile.id}
-                      >
-                        <span className="font-medium text-slate-800">
-                          {uploadedFile.fileName}
-                        </span>
-                        <span>
-                          {uploadedFile.status === "needs_review"
-                            ? "Needs coordinator review"
-                            : "Uploaded"}{" "}
-                          · {formatNullableDateTime(uploadedFile.uploadedAt)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                <LinkList
+                  links={[
+                    ["Proposal", event.proposalUrl],
+                    ["Revised proposal", event.revisedProposalUrl],
+                    ["Contract", event.contractUrl],
+                    ["Invoice", event.invoiceUrl],
+                    ["Payment", event.paymentUrl],
+                  ]}
+                />
+              </ClientSectionCard>
+            ) : null}
+
+            {shows("facilitator") ? (
+              <ClientSectionCard
+                description="If someone besides you will run point on event day, share their contact info so our team can coordinate with them directly."
+                title="Event facilitator"
+              >
+                <div className="space-y-4">
+                  {event.facilitatorName || event.facilitatorSameAsContact ? (
+                    <div className="rounded-xl border border-slate-200 bg-white p-4">
+                      <p className="text-sm font-semibold text-slate-950">
+                        {event.facilitatorSameAsContact
+                          ? `Same as your main contact${
+                              event.facilitatorName
+                                ? ` (${event.facilitatorName})`
+                                : ""
+                            }`
+                          : event.facilitatorName}
+                      </p>
+                      {!event.facilitatorSameAsContact ? (
+                        <p className="mt-1 text-sm text-slate-600">
+                          {[event.facilitatorEmail, event.facilitatorPhone]
+                            .filter(Boolean)
+                            .join(" · ") || "No contact details on file"}
+                        </p>
+                      ) : null}
+                      <p className="mt-2 text-xs text-slate-500">
+                        {event.facilitatorStatus === "needs_review"
+                          ? "Submitted — waiting on coordinator review."
+                          : "On file with your coordinator."}{" "}
+                        Submit the form again to update it.
+                      </p>
+                    </div>
+                  ) : null}
+                  <form
+                    action={submitFacilitatorAction}
+                    className="grid gap-3 rounded-xl bg-slate-50 p-4"
+                  >
+                    <input name="token" type="hidden" value={token} />
+                    <label className="peer flex items-start gap-2 text-sm font-semibold text-slate-700">
+                      <input
+                        className="mt-0.5 h-4 w-4 rounded border-slate-300"
+                        defaultChecked={event.facilitatorSameAsContact}
+                        name="sameAsContact"
+                        type="checkbox"
+                      />
+                      Same as our current contact — the person you&apos;ve been
+                      working with will also run the event day.
+                    </label>
+                    <div className="grid gap-3 peer-has-checked:hidden sm:grid-cols-2">
+                      <ClientInput
+                        defaultValue={event.facilitatorName}
+                        label="Name"
+                        name="name"
+                        placeholder="Facilitator's full name"
+                      />
+                      <ClientInput
+                        defaultValue={event.facilitatorEmail}
+                        label="Email"
+                        name="email"
+                        placeholder="facilitator@example.com"
+                        type="email"
+                      />
+                      <ClientInput
+                        defaultValue={event.facilitatorPhone}
+                        label="Phone"
+                        name="phone"
+                        placeholder="Phone number"
+                      />
+                    </div>
+                    <button
+                      className="justify-self-start rounded-md border border-[var(--brand-border)] bg-[var(--brand)] px-4 py-2 text-sm font-medium text-[var(--brand-foreground)] transition hover:bg-[var(--brand-hover)]"
+                      type="submit"
+                    >
+                      {event.facilitatorName || event.facilitatorSameAsContact
+                        ? "Update facilitator info"
+                        : "Submit facilitator info"}
+                    </button>
+                  </form>
                 </div>
-              ) : null}
-            </div>
-          </ClientSectionCard>
-        </div>
+              </ClientSectionCard>
+            ) : null}
+
+            {shows("vendors") ? (
+              <ClientSectionCard
+                description="Share vendor contact details and event files with your coordinator for review."
+                title="Vendors and uploads"
+              >
+                <div className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <CountPill count={event.vendors.length} label="vendors" />
+                    <CountPill
+                      count={event.uploads.length}
+                      label="recent uploads"
+                    />
+                  </div>
+                  <form
+                    action={submitVendorAction}
+                    className="grid gap-3 rounded-xl bg-slate-50 p-4"
+                  >
+                    <input name="token" type="hidden" value={token} />
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <ClientInput
+                        label="Vendor type"
+                        name="vendorType"
+                        placeholder="Caterer, florist, DJ..."
+                      />
+                      <ClientInput
+                        label="Company name"
+                        name="companyName"
+                        placeholder="Vendor company"
+                      />
+                      <ClientInput
+                        label="Contact name"
+                        name="contactName"
+                        placeholder="Primary contact"
+                      />
+                      <ClientInput
+                        label="Email"
+                        name="email"
+                        placeholder="vendor@example.com"
+                        type="email"
+                      />
+                      <ClientInput
+                        label="Phone"
+                        name="phone"
+                        placeholder="Phone number"
+                      />
+                    </div>
+                    <label className="grid gap-2 text-sm font-semibold text-slate-700">
+                      Notes
+                      <textarea
+                        className="min-h-24 rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal text-slate-950"
+                        name="notes"
+                        placeholder="Anything your coordinator should know"
+                      />
+                    </label>
+                    <button
+                      className="justify-self-start rounded-md border border-[var(--brand-border)] bg-[var(--brand)] px-4 py-2 text-sm font-medium text-[var(--brand-foreground)] transition hover:bg-[var(--brand-hover)]"
+                      type="submit"
+                    >
+                      Submit vendor info
+                    </button>
+                  </form>
+                  <form
+                    action={uploadFileAction}
+                    className="grid gap-3 rounded-xl bg-slate-50 p-4"
+                  >
+                    <input name="token" type="hidden" value={token} />
+                    <label className="grid gap-2 text-sm font-semibold text-slate-700">
+                      Upload file
+                      <input
+                        accept="application/pdf,image/jpeg,image/png,image/heic,image/heif"
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal text-slate-950"
+                        name="file"
+                        required
+                        type="file"
+                      />
+                    </label>
+                    <p className="text-xs leading-5 text-slate-500">
+                      Accepted files: PDF, JPG, PNG, HEIC, or HEIF up to 25 MB.
+                      Uploads are private and require coordinator review.
+                    </p>
+                    <button
+                      className="justify-self-start rounded-md border border-[var(--brand-border)] bg-[var(--brand)] px-4 py-2 text-sm font-medium text-[var(--brand-foreground)] transition hover:bg-[var(--brand-hover)]"
+                      type="submit"
+                    >
+                      Upload file for review
+                    </button>
+                  </form>
+                  {event.uploads.length > 0 ? (
+                    <div className="rounded-xl border border-slate-200 bg-white p-4">
+                      <h3 className="text-sm font-semibold text-slate-950">
+                        Recent uploads
+                      </h3>
+                      <ul className="mt-3 space-y-2 text-sm text-slate-600">
+                        {event.uploads.map((uploadedFile) => (
+                          <li
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
+                            key={uploadedFile.id}
+                          >
+                            <span className="font-medium text-slate-800">
+                              {uploadedFile.fileName}
+                            </span>
+                            <span>
+                              {uploadedFile.status === "needs_review"
+                                ? "Needs coordinator review"
+                                : "Uploaded"}{" "}
+                              ·{" "}
+                              {formatNullableDateTime(uploadedFile.uploadedAt)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                </div>
+              </ClientSectionCard>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </main>
   );
@@ -383,8 +419,8 @@ function ClientChecklistAccordion({
             Things to complete for your event
           </h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
-            Click each item to see the details from your coordinator, then mark it
-            ready for review once you&apos;ve completed it.
+            Click each item to see the details from your coordinator, then mark
+            it ready for review once you&apos;ve completed it.
           </p>
         </div>
         <span className="type-label rounded-sm border border-red-200 bg-red-50 px-1.5 py-0.5 text-red-700">

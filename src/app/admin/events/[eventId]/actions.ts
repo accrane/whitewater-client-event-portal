@@ -13,6 +13,7 @@ import {
   markEventUploadReviewed,
   markEventVendorReviewed,
   saveEventFacilitator,
+  setEventHiddenPortalCards,
   updateEventCoordinator,
   updateEventSummary,
 } from "@/lib/admin/events";
@@ -143,6 +144,25 @@ export async function updateEventFacilitatorAction(formData: FormData) {
 
   revalidatePath(`/admin/events/${eventId}`);
   redirect(`/admin/events/${eventId}?facilitator=saved`);
+}
+
+// Saves the Client Card switches: the full list of portal cards hidden on
+// this event. Called on every Show / Hide click, so it does not redirect.
+export async function updatePortalCardsAction(
+  eventId: string,
+  hidden: string[],
+): Promise<void> {
+  const trimmedEventId = String(eventId || "").trim();
+
+  if (!trimmedEventId) {
+    throw new Error("Unable to update client portal cards: missing event ID");
+  }
+
+  await requireStaffUser();
+
+  await setEventHiddenPortalCards(trimmedEventId, hidden);
+
+  revalidatePath(`/admin/events/${trimmedEventId}`);
 }
 
 export async function reviewFacilitatorAction(formData: FormData) {

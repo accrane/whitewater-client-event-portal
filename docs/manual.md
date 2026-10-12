@@ -1,6 +1,6 @@
 # Portal Manual
 
-_Last updated: 2026-10-01._
+_Last updated: 2026-10-12._
 
 This is the working guide for the Whitewater event portal: what each screen
 is for, how an event moves from inquiry to event day, and what happens
@@ -255,6 +255,15 @@ save while any of them overlaps.
   a separate person. Saving pushes the details to GHL so staff can message
   the facilitator from Conversations. Clients can submit this from their
   portal too; those arrive flagged **needs review**.
+- **Client Card** — at the bottom of the same card as the facilitator, a
+  list of every card on the client's portal page (Action checklist,
+  Contracts, Event summary, Coordinator contact, Documents and payment,
+  Event facilitator, Vendors and uploads), each with a **Show / Hide**
+  switch. Hide a card and the client no longer sees it on their portal;
+  switch it back to Show and it returns. Each click saves on its own, and
+  every card shows unless you hide it. The banner with the event name,
+  date, arrival time and meeting location always shows, and so does the
+  Event Schedule tab.
 - **Checklist** — apply a checklist template, then tailor items per event
   (client-visible vs internal, required vs optional). The default template
   includes a "Provide your event facilitator's contact info" section —
@@ -497,6 +506,9 @@ launch action at the bottom of the event page and tick the confirmation.
   payment");
 - view the event-day schedule.
 
+A card the coordinator has hidden under **Client Card** on the event page
+(Step 4) is left off the client's page.
+
 **Automatically:** client submissions (checklist completions, uploads,
 vendors, facilitator details) are flagged **needs review** and surface on
 the dashboard's work queue and the event page. Portal views are counted.
@@ -608,7 +620,7 @@ signing in as them.
 
 | Screen | What it's for |
 | --- | --- |
-| **Portal overview** | Summary, arrival details, checklist, contracts with in-portal signing, documents and payment, facilitator, vendors, uploads, coordinator contact. |
+| **Portal overview** | Summary, arrival details, checklist, contracts with in-portal signing, documents and payment, facilitator, vendors, uploads, coordinator contact. Coordinators can hide individual cards per event. |
 | **Event schedule** | The event-day schedule and notes. |
 
 ---

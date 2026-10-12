@@ -7,6 +7,10 @@ import {
   writeOpportunityEventDetails,
   writeOpportunityFacilitator,
 } from "@/lib/ghl/opportunity-sync";
+import {
+  normalizeHiddenPortalCards,
+  type PortalCardKey,
+} from "@/lib/portal-cards";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import type { GhlEventSnapshot } from "@/types/portal";
 
@@ -84,6 +88,8 @@ export type AdminEventDetail = AdminEventListItem & {
   contactName: string | null;
   contactEmail: string | null;
   contactPhone: string | null;
+  // Client portal cards switched off for this event (keys from PORTAL_CARDS).
+  hiddenPortalCards: PortalCardKey[];
 };
 
 export type AdminEventVendor = {
@@ -730,6 +736,25 @@ export async function saveEventFacilitator(
 
 // Coordinator "Mark reviewed" on a client-submitted facilitator: keeps the
 // contact info, flips the status so the review highlight clears.
+// Replaces the list of client portal cards hidden on this event. Unknown keys
+// are dropped, so the stored list only ever holds cards the portal knows.
+export async function setEventHiddenPortalCards(
+  eventId: string,
+  hidden: unknown,
+): Promise<void> {
+  const supabase = createServiceRoleSupabaseClient();
+  const { error } = await supabase
+    .from("events")
+    .update({
+      portal_hidden_cards: normalizeHiddenPortalCards(hidden),
+    } as never)
+    .eq("id", eventId);
+
+  if (error) {
+    throw new Error(`Unable to update client portal cards: ${error.message}`);
+  }
+}
+
 export async function markEventFacilitatorConfirmed(
   eventId: string,
 ): Promise<void> {
@@ -978,6 +1003,7 @@ function mapEventRowToDetail(row: EventRow): AdminEventDetail {
     contactName: snapshot.contact?.name ?? null,
     contactEmail: snapshot.contact?.email ?? null,
     contactPhone: snapshot.contact?.phone ?? null,
+    hiddenPortalCards: normalizeHiddenPortalCards(row.portal_hidden_cards),
   };
 }
 

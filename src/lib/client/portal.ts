@@ -12,6 +12,10 @@ import {
 import { buildClientVendorInsert, type ClientVendorSubmissionInput } from "@/lib/client/vendor-submissions";
 import { parseFacilitator, saveEventFacilitator } from "@/lib/admin/events";
 import { normalizeEventEnd } from "@/lib/dates/event-dates";
+import {
+  normalizeHiddenPortalCards,
+  type PortalCardKey,
+} from "@/lib/portal-cards";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import { sha256Hex } from "@/lib/tokens";
 import type { Database, Json } from "@/types/database";
@@ -51,6 +55,8 @@ export type ClientPortalEvent = {
   facilitatorPhone: string | null;
   facilitatorStatus: string | null;
   facilitatorSameAsContact: boolean;
+  // Cards the coordinator switched off for this event (keys from PORTAL_CARDS).
+  hiddenPortalCards: PortalCardKey[];
   checklistItems: ClientChecklistItem[];
   vendors: ClientVendor[];
   uploads: ClientUpload[];
@@ -399,6 +405,7 @@ function mapEventToClientPortalEvent(
     facilitatorPhone: snapshot.facilitator?.phone ?? null,
     facilitatorStatus: snapshot.facilitator?.status ?? null,
     facilitatorSameAsContact: snapshot.facilitator?.sameAsContact === true,
+    hiddenPortalCards: normalizeHiddenPortalCards(event.portal_hidden_cards),
     checklistItems: buildClientChecklistDisplayItems(checklistItems),
     vendors: vendors.map((vendor) => ({
       id: vendor.id,

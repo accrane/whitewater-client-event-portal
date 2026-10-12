@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { after } from "next/server";
 
 import { AdminShell } from "@/components/admin/admin-shell";
+import { ClientCardToggles } from "@/components/admin/client-card-toggles";
 import { ContactConversationsButton } from "@/components/admin/contact-conversations";
 import { FollowUpPauseButton } from "@/components/admin/follow-up-pause-button";
 import { ContactNotesButton } from "@/components/admin/contact-notes";
@@ -55,10 +56,10 @@ import {
 } from "@/lib/admin/events";
 import {
   buildPortalUrlForOrigin,
-  normalizeStoredPortalPath,
 } from "@/lib/admin/portal-urls";
 import { getUserRole } from "@/lib/admin/users";
 import { formatDisplayDate } from "@/lib/dates";
+import type { PortalCardKey } from "@/lib/portal-cards";
 import {
   eventDayList,
   eventDayOptions,
@@ -89,9 +90,10 @@ import {
   reviewUploadAction,
   reviewVendorSubmissionAction,
   updateChecklistItemAction,
+  updateEventCoordinatorAction,
   updateEventDetailsAction,
   updateEventFacilitatorAction,
-  updateEventCoordinatorAction,
+  updatePortalCardsAction,
   updateRoomBookingStatusAction,
 } from "./actions";
 import { EventDatesControl } from "./event-dates-dialog";
@@ -277,7 +279,6 @@ export default async function AdminEventDetailPage({
     origin: requestOrigin,
     portalUrl: event.clientPortalUrl,
   });
-  const storedPortalPath = normalizeStoredPortalPath(event.clientPortalUrl);
 
   const flashMessage = getFlashMessage({
     bookings,
@@ -378,293 +379,296 @@ export default async function AdminEventDetailPage({
     >
       {flashMessage ? <FlashBanner>{flashMessage}</FlashBanner> : null}
 
-      <DetailSection title="Event summary">
-        <div className="grid gap-1 py-3 text-sm sm:grid-cols-3 sm:gap-4">
-          <dt className="font-semibold text-slate-500">Dates</dt>
-          <dd className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:col-span-2">
-            <span className="text-slate-800">
-              {formatEventDates(eventStart, eventEnd) || "Not set"}
-              {eventDayCount > 1 ? ` · ${eventDayCount} days` : ""}
-            </span>
-            <EventDatesControl trigger="summary" {...datesProps} />
-          </dd>
-        </div>
-        <DetailRow label="Event type" value={event.eventType} />
-        <DetailRow label="Payment status" value={event.paymentStatus} />
-        <div className="grid gap-1 py-3 text-sm sm:grid-cols-3 sm:gap-4">
-          <dt className="font-semibold text-slate-500">Coordinator</dt>
-          <dd className="space-y-0.5 sm:col-span-2">
-            {ghlUsers.length > 0 ? (
-              <form
-                action={updateEventCoordinatorAction}
-                className="flex flex-wrap items-center gap-2"
-              >
-                <input name="eventId" type="hidden" value={event.id} />
-                <select
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
-                  defaultValue={event.coordinatorGhlUserId ?? ""}
-                  name="ghlUserId"
-                >
-                  {/* Shows the current coordinator when they aren't a pickable
-                      staff coordinator (legacy snapshot without an id, or an
-                      account admin assigned directly in GHL). */}
-                  <option disabled value="">
-                    {event.coordinatorName &&
-                    !ghlUsers.some(
-                      (ghlUser) => ghlUser.id === event.coordinatorGhlUserId,
-                    )
-                      ? `${event.coordinatorName} (current)`
-                      : "Not assigned"}
-                  </option>
-                  {ghlUsers.map((ghlUser) => (
-                    <option key={ghlUser.id} value={ghlUser.id}>
-                      {ghlUser.name}
-                    </option>
-                  ))}
-                </select>
-                <DirtySaveButton>Update coordinator</DirtySaveButton>
-              </form>
-            ) : (
-              <p className="text-slate-800">
-                {event.coordinatorName || "Not assigned"}
-              </p>
-            )}
-            {event.coordinatorEmail ? (
-              <p className="text-slate-600">{event.coordinatorEmail}</p>
-            ) : null}
-            {event.coordinatorPhone ? (
-              <p className="text-slate-600">{event.coordinatorPhone}</p>
-            ) : null}
-          </dd>
-        </div>
-        <DetailRow copyable label="Portal URL" value={portalUrl} />
-        <div className="grid gap-1 py-3 text-sm sm:grid-cols-3 sm:gap-4">
-          <dt className="font-semibold text-slate-500">Contracts</dt>
-          <dd className="space-y-1 sm:col-span-2">
-            {contracts.length === 0 ? (
+      <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-2">
+        <DetailSection title="Event summary">
+          <div className="grid gap-1 py-3 text-sm sm:grid-cols-3 sm:gap-4">
+            <dt className="font-semibold text-slate-500">Dates</dt>
+            <dd className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:col-span-2">
               <span className="text-slate-800">
-                None yet ·{" "}
-                <a
-                  className="text-sky-700 underline underline-offset-2 hover:text-sky-900"
-                  href={`/admin/events/${event.id}/contracts`}
-                >
-                  create one
-                </a>
+                {formatEventDates(eventStart, eventEnd) || "Not set"}
+                {eventDayCount > 1 ? ` · ${eventDayCount} days` : ""}
               </span>
-            ) : (
-              contracts.map((contract) => (
-                <p
+              <EventDatesControl trigger="summary" {...datesProps} />
+            </dd>
+          </div>
+          <DetailRow label="Event type" value={event.eventType} />
+          <DetailRow label="Payment status" value={event.paymentStatus} />
+          <div className="grid gap-1 py-3 text-sm sm:grid-cols-3 sm:gap-4">
+            <dt className="font-semibold text-slate-500">Coordinator</dt>
+            <dd className="space-y-0.5 sm:col-span-2">
+              {ghlUsers.length > 0 ? (
+                <form
+                  action={updateEventCoordinatorAction}
                   className="flex flex-wrap items-center gap-2"
-                  key={contract.id}
                 >
-                  <span className="text-slate-800">{contract.name}</span>
-                  <StatusBadge
-                    tone={
-                      contract.status === "completed"
-                        ? "success"
-                        : contract.status === "error" ||
-                            contract.status === "declined" ||
-                            contract.status === "rejected"
-                          ? "danger"
-                          : contract.status === "voided"
-                            ? "neutral"
-                            : "warning"
-                    }
+                  <input name="eventId" type="hidden" value={event.id} />
+                  <select
+                    className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
+                    defaultValue={event.coordinatorGhlUserId ?? ""}
+                    name="ghlUserId"
                   >
-                    {contractStatusLabels[contract.status]}
-                  </StatusBadge>
-                  {contractPaymentLabel(contract) ? (
-                    <span className="text-xs text-slate-500">
-                      {contractPaymentLabel(contract)}
-                    </span>
-                  ) : null}
-                  {/* PandaDoc needs a staff login, and it's where contracts
-                      are approved, so only managers get the link:
-                      coordinators may not approve their own. Customer View
-                      is the customer's own public PandaDoc link (issued on
-                      send): copy-only, because opening it counts as the
-                      customer viewing the contract. */}
-                  {isAdmin && contract.pandadocUrl ? (
-                    <a
-                      className="text-sky-700 underline underline-offset-2 hover:text-sky-900"
-                      href={contract.pandadocUrl}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      View in PandaDoc
-                    </a>
-                  ) : null}
-                  {isAdmin && contract.pandadocUrl && contract.customerViewUrl ? (
-                    <span aria-hidden="true" className="text-slate-300">
-                      |
-                    </span>
-                  ) : null}
-                  {contract.customerViewUrl ? (
-                    <CopyableValue
-                      label="Customer View"
-                      value={contract.customerViewUrl}
-                    />
-                  ) : null}
+                    {/* Shows the current coordinator when they aren't a pickable
+                        staff coordinator (legacy snapshot without an id, or an
+                        account admin assigned directly in GHL). */}
+                    <option disabled value="">
+                      {event.coordinatorName &&
+                      !ghlUsers.some(
+                        (ghlUser) => ghlUser.id === event.coordinatorGhlUserId,
+                      )
+                        ? `${event.coordinatorName} (current)`
+                        : "Not assigned"}
+                    </option>
+                    {ghlUsers.map((ghlUser) => (
+                      <option key={ghlUser.id} value={ghlUser.id}>
+                        {ghlUser.name}
+                      </option>
+                    ))}
+                  </select>
+                  <DirtySaveButton>Update coordinator</DirtySaveButton>
+                </form>
+              ) : (
+                <p className="text-slate-800">
+                  {event.coordinatorName || "Not assigned"}
                 </p>
-              ))
-            )}
-          </dd>
-        </div>
-        <div className="py-4">
-          <form action={updateEventDetailsAction} className="space-y-4">
-            <input name="eventId" type="hidden" value={event.id} />
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block">
-                <span className="type-label text-slate-500">Arrival time</span>
-                <select
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
-                  defaultValue={event.arrivalTime ?? ""}
-                  name="arrivalTime"
-                >
-                  <option value="">Not set</option>
-                  {event.arrivalTime &&
-                  !ARRIVAL_TIME_OPTIONS.includes(event.arrivalTime) ? (
-                    <option value={event.arrivalTime}>
-                      {event.arrivalTime}
-                    </option>
-                  ) : null}
-                  {ARRIVAL_TIME_OPTIONS.map((time) => (
-                    <option key={time} value={time}>
-                      {time}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="block">
-                <span className="type-label text-slate-500">
-                  Meeting location
+              )}
+              {event.coordinatorEmail ? (
+                <p className="text-slate-600">{event.coordinatorEmail}</p>
+              ) : null}
+              {event.coordinatorPhone ? (
+                <p className="text-slate-600">{event.coordinatorPhone}</p>
+              ) : null}
+            </dd>
+          </div>
+          <DetailRow copyable label="Portal URL" value={portalUrl} />
+          <div className="grid gap-1 py-3 text-sm sm:grid-cols-3 sm:gap-4">
+            <dt className="font-semibold text-slate-500">Contracts</dt>
+            <dd className="space-y-1 sm:col-span-2">
+              {contracts.length === 0 ? (
+                <span className="text-slate-800">
+                  None yet ·{" "}
+                  <a
+                    className="text-sky-700 underline underline-offset-2 hover:text-sky-900"
+                    href={`/admin/events/${event.id}/contracts`}
+                  >
+                    create one
+                  </a>
                 </span>
-                <input
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
-                  defaultValue={event.meetingLocation ?? ""}
-                  list="meeting-location-options"
-                  name="meetingLocation"
-                  placeholder="e.g. Big Drop, Main Entrance"
-                  type="text"
-                />
-                <datalist id="meeting-location-options">
-                  {rooms.map((room) => (
-                    <option key={room.id} value={room.name} />
-                  ))}
-                </datalist>
-              </label>
-              <label className="block">
-                <span className="type-label text-slate-500">
-                  Number of guests
-                </span>
-                <input
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
-                  defaultValue={event.numberOfGuests ?? ""}
-                  min="0"
-                  name="numberOfGuests"
-                  placeholder="Not set"
-                  step="1"
-                  type="number"
-                />
-              </label>
-              <label className="block">
-                <span className="type-label text-slate-500">
-                  Activity Pass Count
-                </span>
-                <input
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
-                  defaultValue={event.activityPassCount ?? ""}
-                  min="0"
-                  name="activityPassCount"
-                  placeholder="Not set"
-                  step="1"
-                  type="number"
-                />
-              </label>
-              <label className="block">
-                <span className="type-label text-slate-500">
-                  Number of Parking Passes
-                </span>
-                <input
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
-                  defaultValue={event.numberOfParkingPasses ?? ""}
-                  min="0"
-                  name="numberOfParkingPasses"
-                  placeholder="Not set"
-                  step="1"
-                  type="number"
-                />
-              </label>
-              <label className="block">
-                <span className="type-label text-slate-500">
-                  Number of Storage Bins
-                </span>
-                <input
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
-                  defaultValue={event.numberOfStorageBins ?? ""}
-                  min="0"
-                  name="numberOfStorageBins"
-                  placeholder="Not set"
-                  step="1"
-                  type="number"
-                />
-              </label>
-              {isAdmin ? (
+              ) : (
+                contracts.map((contract) => (
+                  <p
+                    className="flex flex-wrap items-center gap-2"
+                    key={contract.id}
+                  >
+                    <span className="text-slate-800">{contract.name}</span>
+                    <StatusBadge
+                      tone={
+                        contract.status === "completed"
+                          ? "success"
+                          : contract.status === "error" ||
+                              contract.status === "declined" ||
+                              contract.status === "rejected"
+                            ? "danger"
+                            : contract.status === "voided"
+                              ? "neutral"
+                              : "warning"
+                      }
+                    >
+                      {contractStatusLabels[contract.status]}
+                    </StatusBadge>
+                    {contractPaymentLabel(contract) ? (
+                      <span className="text-xs text-slate-500">
+                        {contractPaymentLabel(contract)}
+                      </span>
+                    ) : null}
+                    {/* PandaDoc needs a staff login, and it's where contracts
+                        are approved, so only managers get the link:
+                        coordinators may not approve their own. Customer View
+                        is the customer's own public PandaDoc link (issued on
+                        send): copy-only, because opening it counts as the
+                        customer viewing the contract. */}
+                    {isAdmin && contract.pandadocUrl ? (
+                      <a
+                        className="text-sky-700 underline underline-offset-2 hover:text-sky-900"
+                        href={contract.pandadocUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        View in PandaDoc
+                      </a>
+                    ) : null}
+                    {isAdmin && contract.pandadocUrl && contract.customerViewUrl ? (
+                      <span aria-hidden="true" className="text-slate-300">
+                        |
+                      </span>
+                    ) : null}
+                    {contract.customerViewUrl ? (
+                      <CopyableValue
+                        label="Customer View"
+                        value={contract.customerViewUrl}
+                      />
+                    ) : null}
+                  </p>
+                ))
+              )}
+            </dd>
+          </div>
+          <div className="py-4">
+            <form action={updateEventDetailsAction} className="space-y-4">
+              <input name="eventId" type="hidden" value={event.id} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="type-label text-slate-500">Arrival time</span>
+                  <select
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
+                    defaultValue={event.arrivalTime ?? ""}
+                    name="arrivalTime"
+                  >
+                    <option value="">Not set</option>
+                    {event.arrivalTime &&
+                    !ARRIVAL_TIME_OPTIONS.includes(event.arrivalTime) ? (
+                      <option value={event.arrivalTime}>
+                        {event.arrivalTime}
+                      </option>
+                    ) : null}
+                    {ARRIVAL_TIME_OPTIONS.map((time) => (
+                      <option key={time} value={time}>
+                        {time}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <label className="block">
                   <span className="type-label text-slate-500">
-                    Value{" "}
-                    <span className="font-normal text-slate-400">
-                      (visible to managers only)
-                    </span>
+                    Meeting location
                   </span>
-                  <div className="relative mt-1">
-                    <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-slate-500">
-                      $
-                    </span>
-                    <input
-                      className="w-full rounded-lg border border-slate-300 py-2 pr-3 pl-7 text-sm text-slate-800"
-                      defaultValue={event.value ?? ""}
-                      min="0"
-                      name="value"
-                      placeholder="0.00"
-                      step="0.01"
-                      type="number"
-                    />
-                  </div>
-                  {contracts.some((contract) =>
-                    [
-                      "draft",
-                      "approval",
-                      "sent",
-                      "viewed",
-                      "completed",
-                    ].includes(contract.status),
-                  ) ? (
-                    <span className="mt-1 block text-xs text-slate-500">
-                      Kept equal to the event&apos;s contracts combined; edits
-                      here are overwritten by the next contract change.
-                    </span>
-                  ) : null}
+                  <input
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
+                    defaultValue={event.meetingLocation ?? ""}
+                    list="meeting-location-options"
+                    name="meetingLocation"
+                    placeholder="e.g. Big Drop, Main Entrance"
+                    type="text"
+                  />
+                  <datalist id="meeting-location-options">
+                    {rooms.map((room) => (
+                      <option key={room.id} value={room.name} />
+                    ))}
+                  </datalist>
                 </label>
-              ) : null}
-            </div>
-            <DirtySaveButton>Save details</DirtySaveButton>
-          </form>
-        </div>
-      </DetailSection>
+                <label className="block">
+                  <span className="type-label text-slate-500">
+                    Number of guests
+                  </span>
+                  <input
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
+                    defaultValue={event.numberOfGuests ?? ""}
+                    min="0"
+                    name="numberOfGuests"
+                    placeholder="Not set"
+                    step="1"
+                    type="number"
+                  />
+                </label>
+                <label className="block">
+                  <span className="type-label text-slate-500">
+                    Activity Pass Count
+                  </span>
+                  <input
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
+                    defaultValue={event.activityPassCount ?? ""}
+                    min="0"
+                    name="activityPassCount"
+                    placeholder="Not set"
+                    step="1"
+                    type="number"
+                  />
+                </label>
+                <label className="block">
+                  <span className="type-label text-slate-500">
+                    Number of Parking Passes
+                  </span>
+                  <input
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
+                    defaultValue={event.numberOfParkingPasses ?? ""}
+                    min="0"
+                    name="numberOfParkingPasses"
+                    placeholder="Not set"
+                    step="1"
+                    type="number"
+                  />
+                </label>
+                <label className="block">
+                  <span className="type-label text-slate-500">
+                    Number of Storage Bins
+                  </span>
+                  <input
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800"
+                    defaultValue={event.numberOfStorageBins ?? ""}
+                    min="0"
+                    name="numberOfStorageBins"
+                    placeholder="Not set"
+                    step="1"
+                    type="number"
+                  />
+                </label>
+                {isAdmin ? (
+                  <label className="block">
+                    <span className="type-label text-slate-500">
+                      Value{" "}
+                      <span className="font-normal text-slate-400">
+                        (visible to managers only)
+                      </span>
+                    </span>
+                    <div className="relative mt-1">
+                      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-slate-500">
+                        $
+                      </span>
+                      <input
+                        className="w-full rounded-lg border border-slate-300 py-2 pr-3 pl-7 text-sm text-slate-800"
+                        defaultValue={event.value ?? ""}
+                        min="0"
+                        name="value"
+                        placeholder="0.00"
+                        step="0.01"
+                        type="number"
+                      />
+                    </div>
+                    {contracts.some((contract) =>
+                      [
+                        "draft",
+                        "approval",
+                        "sent",
+                        "viewed",
+                        "completed",
+                      ].includes(contract.status),
+                    ) ? (
+                      <span className="mt-1 block text-xs text-slate-500">
+                        Kept equal to the event&apos;s contracts combined; edits
+                        here are overwritten by the next contract change.
+                      </span>
+                    ) : null}
+                  </label>
+                ) : null}
+              </div>
+              <DirtySaveButton>Save details</DirtySaveButton>
+            </form>
+          </div>
+        </DetailSection>
 
-      <FacilitatorSection
-        contactEmail={event.contactEmail}
-        contactName={event.contactName}
-        contactPhone={event.contactPhone}
-        eventId={event.id}
-        facilitatorEmail={event.facilitatorEmail}
-        facilitatorName={event.facilitatorName}
-        facilitatorPhone={event.facilitatorPhone}
-        facilitatorSameAsContact={event.facilitatorSameAsContact}
-        facilitatorStatus={event.facilitatorStatus}
-        ghlContactId={event.ghlContactId}
-      />
+        <FacilitatorSection
+          contactEmail={event.contactEmail}
+          contactName={event.contactName}
+          contactPhone={event.contactPhone}
+          eventId={event.id}
+          facilitatorEmail={event.facilitatorEmail}
+          facilitatorName={event.facilitatorName}
+          facilitatorPhone={event.facilitatorPhone}
+          facilitatorSameAsContact={event.facilitatorSameAsContact}
+          facilitatorStatus={event.facilitatorStatus}
+          ghlContactId={event.ghlContactId}
+          hiddenPortalCards={event.hiddenPortalCards}
+        />
+      </div>
 
       <RoomBookingsSection
         autoOpenBookings={roomsParam === "open"}
@@ -683,62 +687,9 @@ export default async function AdminEventDetailPage({
         }))}
       />
 
-      <DetailSection title="Launch preview">
-        <DetailRow label="Launch readiness" value={getLaunchReadiness(event)} />
-        <DetailRow
-          label="Portal access prepared"
-          value={
-            event.hasPortalTokenHash || event.clientPortalUrl ? "Yes" : "No"
-          }
-        />
-        <DetailRow label="Stored portal path" value={storedPortalPath} />
-        <DetailRow
-          label="Launched"
-          value={formatNullableDateTime(event.launchedAt)}
-        />
-        <DetailRow
-          label="Client notification"
-          value="Not sent by this app. GoHighLevel remains responsible for client email/SMS after coordinator approval."
-        />
-        <DetailRow
-          label="Next launch action"
-          value={
-            canShowLaunchForm(event)
-              ? "Use the gated launch action below to generate a secure URL. Client notification remains separate/GHL-owned."
-              : "No launch action is currently available for this event state."
-          }
-        />
-        {canShowLaunchForm(event) ? (
-          <div className="grid gap-3 py-3 text-sm sm:grid-cols-3 sm:gap-4">
-            <dt className="font-semibold text-slate-500">Launch action</dt>
-            <dd className="space-y-3 sm:col-span-2">
-              <p className="text-slate-700">
-                This prepares the client portal URL only. It does not text,
-                email, or update GoHighLevel.
-              </p>
-              <form action={launchPortalAction} className="space-y-3">
-                <input name="eventId" type="hidden" value={event.id} />
-                <label className="flex gap-2 text-sm text-slate-700">
-                  <input
-                    className="mt-1 h-4 w-4 rounded border-slate-300"
-                    name="launchConfirmation"
-                    required
-                    type="checkbox"
-                    value="coordinator-approved-launch"
-                  />
-                  <span>
-                    Coordinator has reviewed this event and approves preparing the
-                    portal link.
-                  </span>
-                </label>
-                <button className={buttonClasses("primary")} type="submit">
-                  Prepare portal launch
-                </button>
-              </form>
-            </dd>
-          </div>
-        ) : null}
-      </DetailSection>
+      <h2 className="pt-2 text-xl font-semibold text-slate-950">
+        Client Event
+      </h2>
 
       <ChecklistSetupSection
         eventId={event.id}
@@ -751,86 +702,144 @@ export default async function AdminEventDetailPage({
 
       <UploadReviewSection eventId={event.id} uploads={uploads} />
 
-      <section className="grid gap-6 xl:grid-cols-2">
-        <DetailSection title="Portal activity">
-          <DetailRow
-            label="Launched"
-            value={formatNullableDateTime(event.launchedAt)}
-          />
-          <DetailRow
-            label="Public expires"
-            value={formatNullableDateTime(event.publicExpiresAt)}
-          />
-          <DetailRow
-            label="Expired"
-            value={formatNullableDateTime(event.expiredAt)}
-          />
-          <DetailRow
-            label="First viewed"
-            value={formatNullableDateTime(event.firstViewedAt)}
-          />
-          <DetailRow
-            label="Last viewed"
-            value={formatNullableDateTime(event.lastViewedAt)}
-          />
-          <DetailRow label="View count" value={String(event.viewCount)} />
-        </DetailSection>
-
-        <DetailSection title="GoHighLevel references">
-          <DetailRow label="Event record ID" value={event.ghlEventRecordId} />
-          <DetailRow label="Contact ID" value={event.ghlContactId} />
-          <DetailRow label="Opportunity ID" value={event.ghlOpportunityId} />
-          <DetailRow label="Proposal link" link value={event.proposalUrl} />
-          <DetailRow label="Revised proposal link" link value={event.revisedProposalUrl} />
-          <DetailRow label="Contract link" link value={event.contractUrl} />
-          <DetailRow label="Invoice link" link value={event.invoiceUrl} />
-          <DetailRow label="Payment link" link value={event.paymentUrl} />
-        </DetailSection>
-      </section>
-
-      <DetailSection title="Sync metadata">
-        <DetailRow
-          label="Last synced"
-          value={formatNullableDateTime(event.lastSyncedAt)}
-        />
-        <DetailRow label="Last sync error" value={event.lastSyncError} />
-        <DetailRow
-          label="Created"
-          value={formatNullableDateTime(event.createdAt)}
-        />
-        <DetailRow
-          label="Updated"
-          value={formatNullableDateTime(event.updatedAt)}
-        />
-      </DetailSection>
-
-      <section className="rounded-xl border border-red-200 bg-red-50/40 p-5 sm:p-6">
-        <h2 className="text-lg font-semibold text-red-700">Danger zone</h2>
-        <p className="mt-2 text-sm leading-6 text-slate-600">
-          Deleting this event removes its checklist, vendors, upload records,
-          schedule, and any linked calendar blocks, and clears the Event
-          Planning App ID on the GHL opportunity so the inquiry flow can run
-          again. This cannot be undone.
-        </p>
-        <form action={deleteEventAction} className="mt-4 space-y-3">
-          <input name="eventId" type="hidden" value={event.id} />
-          <label className="flex gap-2 text-sm text-slate-700">
-            <input
-              className="mt-1 h-4 w-4 rounded border-slate-300"
-              name="deleteConfirmation"
-              required
-              type="checkbox"
-              value="delete-event-confirmed"
+      <section className="grid items-start gap-6 lg:grid-cols-3">
+        <div className="space-y-3 lg:col-span-2">
+          <DetailSection collapsible title="Portal activity">
+            <DetailRow
+              label="Launched"
+              value={formatNullableDateTime(event.launchedAt)}
             />
-            <span>
-              I understand this permanently deletes the event and its linked
-              data.
-            </span>
-          </label>
-          <button className={buttonClasses("destructive")} type="submit">
-            Delete event
-          </button>
-        </form>
+            <DetailRow
+              label="Public expires"
+              value={formatNullableDateTime(event.publicExpiresAt)}
+            />
+            <DetailRow
+              label="Expired"
+              value={formatNullableDateTime(event.expiredAt)}
+            />
+            <DetailRow
+              label="First viewed"
+              value={formatNullableDateTime(event.firstViewedAt)}
+            />
+            <DetailRow
+              label="Last viewed"
+              value={formatNullableDateTime(event.lastViewedAt)}
+            />
+            <DetailRow label="View count" value={String(event.viewCount)} />
+          </DetailSection>
+
+          <DetailSection collapsible title="GoHighLevel references">
+            <DetailRow label="Event record ID" value={event.ghlEventRecordId} />
+            <DetailRow label="Contact ID" value={event.ghlContactId} />
+            <DetailRow label="Opportunity ID" value={event.ghlOpportunityId} />
+            <DetailRow label="Proposal link" link value={event.proposalUrl} />
+            <DetailRow label="Revised proposal link" link value={event.revisedProposalUrl} />
+            <DetailRow label="Contract link" link value={event.contractUrl} />
+            <DetailRow label="Invoice link" link value={event.invoiceUrl} />
+            <DetailRow label="Payment link" link value={event.paymentUrl} />
+          </DetailSection>
+
+          <DetailSection collapsible title="Sync metadata">
+            <DetailRow
+              label="Last synced"
+              value={formatNullableDateTime(event.lastSyncedAt)}
+            />
+            <DetailRow label="Last sync error" value={event.lastSyncError} />
+            <DetailRow
+              label="Created"
+              value={formatNullableDateTime(event.createdAt)}
+            />
+            <DetailRow
+              label="Updated"
+              value={formatNullableDateTime(event.updatedAt)}
+            />
+          </DetailSection>
+
+          <DetailSection collapsible title="Launch preview">
+            <DetailRow label="Launch readiness" value={getLaunchReadiness(event)} />
+            <DetailRow
+              label="Portal access prepared"
+              value={
+                event.hasPortalTokenHash || event.clientPortalUrl ? "Yes" : "No"
+              }
+            />
+            <DetailRow
+              label="Launched"
+              value={formatNullableDateTime(event.launchedAt)}
+            />
+            <DetailRow
+              label="Client notification"
+              value="Not sent by this app. GoHighLevel remains responsible for client email/SMS after coordinator approval."
+            />
+            <DetailRow
+              label="Next launch action"
+              value={
+                canShowLaunchForm(event)
+                  ? "Use the gated launch action below to generate a secure URL. Client notification remains separate/GHL-owned."
+                  : "No launch action is currently available for this event state."
+              }
+            />
+            {canShowLaunchForm(event) ? (
+              <div className="grid gap-3 py-3 text-sm sm:grid-cols-3 sm:gap-4">
+                <dt className="font-semibold text-slate-500">Launch action</dt>
+                <dd className="space-y-3 sm:col-span-2">
+                  <p className="text-slate-700">
+                    This prepares the client portal URL only. It does not text,
+                    email, or update GoHighLevel.
+                  </p>
+                  <form action={launchPortalAction} className="space-y-3">
+                    <input name="eventId" type="hidden" value={event.id} />
+                    <label className="flex gap-2 text-sm text-slate-700">
+                      <input
+                        className="mt-1 h-4 w-4 rounded border-slate-300"
+                        name="launchConfirmation"
+                        required
+                        type="checkbox"
+                        value="coordinator-approved-launch"
+                      />
+                      <span>
+                        Coordinator has reviewed this event and approves preparing the
+                        portal link.
+                      </span>
+                    </label>
+                    <button className={buttonClasses("primary")} type="submit">
+                      Prepare portal launch
+                    </button>
+                  </form>
+                </dd>
+              </div>
+            ) : null}
+          </DetailSection>
+        </div>
+
+        <section className="rounded-xl border border-red-200 bg-red-50/40 min-w-0 p-5">
+          <h2 className="text-lg font-semibold text-red-700">Danger zone</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-600">
+            Deleting this event removes its checklist, vendors, upload records,
+            schedule, and any linked calendar blocks, and clears the Event
+            Planning App ID on the GHL opportunity so the inquiry flow can run
+            again. This cannot be undone.
+          </p>
+          <form action={deleteEventAction} className="mt-4 space-y-3">
+            <input name="eventId" type="hidden" value={event.id} />
+            <label className="flex gap-2 text-sm text-slate-700">
+              <input
+                className="mt-1 h-4 w-4 rounded border-slate-300"
+                name="deleteConfirmation"
+                required
+                type="checkbox"
+                value="delete-event-confirmed"
+              />
+              <span>
+                I understand this permanently deletes the event and its linked
+                data.
+              </span>
+            </label>
+            <button className={buttonClasses("destructive")} type="submit">
+              Delete event
+            </button>
+          </form>
+        </section>
       </section>
     </AdminShell>
   );
@@ -847,6 +856,7 @@ type FacilitatorSectionProps = {
   facilitatorSameAsContact: boolean;
   facilitatorStatus: string | null;
   ghlContactId: string | null;
+  hiddenPortalCards: PortalCardKey[];
 };
 
 // The event's people: the primary contact who originally inquired (with the
@@ -865,6 +875,7 @@ function FacilitatorSection({
   facilitatorSameAsContact,
   facilitatorStatus,
   ghlContactId,
+  hiddenPortalCards,
 }: FacilitatorSectionProps) {
   const needsReview = facilitatorStatus === "needs_review";
   const hasFacilitator = Boolean(facilitatorName) || facilitatorSameAsContact;
@@ -874,7 +885,7 @@ function FacilitatorSection({
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="type-label text-slate-500">Primary contact</p>
           <p className="mt-1 text-base font-semibold text-slate-950">
@@ -999,6 +1010,21 @@ function FacilitatorSection({
         </div>
         <DirtySaveButton>Save facilitator</DirtySaveButton>
       </form>
+
+      <hr className="my-5 border-slate-200" />
+
+      <h2 className="text-lg font-semibold text-slate-950">Client Card</h2>
+      <p className="mt-1 text-sm text-slate-600">
+        Choose which cards the client sees on their portal page. Each change
+        saves as you click it.
+      </p>
+      <div className="mt-3">
+        <ClientCardToggles
+          eventId={eventId}
+          hidden={hiddenPortalCards}
+          saveAction={updatePortalCardsAction}
+        />
+      </div>
     </section>
   );
 }
@@ -1699,9 +1725,36 @@ function ChecklistMeta({ label, value }: ChecklistMetaProps) {
 type DetailSectionProps = {
   children: React.ReactNode;
   title: string;
+  // Closed by default: only the title shows until the arrow is toggled.
+  collapsible?: boolean;
 };
 
-function DetailSection({ children, title }: DetailSectionProps) {
+function DetailSection({ children, title, collapsible }: DetailSectionProps) {
+  if (collapsible) {
+    return (
+      <details className="group rounded-xl border border-slate-200 bg-white">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 sm:px-6 [&::-webkit-details-marker]:hidden">
+          <h2 className="text-lg font-semibold text-slate-950">{title}</h2>
+          <svg
+            aria-hidden="true"
+            className="h-5 w-5 shrink-0 text-slate-500 transition-transform group-open:rotate-180"
+            fill="none"
+            stroke="currentColor"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="2"
+            viewBox="0 0 24 24"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </summary>
+        <dl className="divide-y divide-slate-200 border-t border-slate-200 px-5 pb-2 sm:px-6">
+          {children}
+        </dl>
+      </details>
+    );
+  }
+
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
       <h2 className="text-lg font-semibold text-slate-950">{title}</h2>
@@ -1721,7 +1774,7 @@ function DetailRow({ label, value, copyable, link }: DetailRowProps) {
   return (
     <div className="grid gap-1 py-3 text-sm sm:grid-cols-3 sm:gap-4">
       <dt className="font-semibold text-slate-500">{label}</dt>
-      <dd className="break-words text-slate-800 sm:col-span-2">
+      <dd className="min-w-0 break-words text-slate-800 sm:col-span-2">
         {copyable && value ? (
           <CopyableValue value={value} />
         ) : link && value ? (

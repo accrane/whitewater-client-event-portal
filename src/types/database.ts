@@ -155,6 +155,7 @@ export type Database = {
           ghl_snapshot: Json;
           inquiry_source: "form" | "phone";
           expedited: boolean;
+          portal_hidden_cards: string[];
           created_at: string;
           updated_at: string;
         };
@@ -180,6 +181,7 @@ export type Database = {
           ghl_snapshot?: Json;
           inquiry_source?: "form" | "phone";
           expedited?: boolean;
+          portal_hidden_cards?: string[];
           created_at?: string;
           updated_at?: string;
         };
