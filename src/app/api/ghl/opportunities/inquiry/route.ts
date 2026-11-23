@@ -2,18 +2,25 @@ import { appConfig } from "@/lib/env";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
 import type { InquiryPayload } from "@/lib/ghl/types";
 import { parseGhlInquiryPayload } from "@/lib/ghl/types";
+import {
+  flattenGhlCustomData,
+  standardDataOpportunityId,
+} from "@/lib/ghl/webhook-body";
 
 // Inbound door for website inquiries: a GHL workflow webhook posts here after
 // the form creates the opportunity. GHL's webhook action can only send flat
 // custom data, so the delivery may carry nothing but `ghl_opportunity_id` —
 // the location falls back to config and the contact + event details are read
 // from GHL when the delivery doesn't include them. Values GHL does send win.
+// GHL sends the custom data either at the top level or nested under
+// `customData` (webhook-body.ts); both are read.
 //
 // Every delivery the route turns away is written to the integration log as
 // `inquiry_webhook_rejected` so a missing draft can be diagnosed from the
-// portal, without server logs. A delivery with no opportunity id but a
-// contact id is resolved to that contact's newest open opportunity — GHL's
-// form-submission trigger doesn't reliably fill `{{opportunity.id}}`.
+// portal, without server logs. An empty opportunity id is filled, in order,
+// from GHL's standard data (its top-level `id` when the delivery describes an
+// opportunity) and then from the contact id — that contact's newest open
+// opportunity. GHL doesn't reliably fill `{{opportunity.id}}`.
 export async function POST(request: Request) {
   const expectedSecret = process.env.GHL_WEBHOOK_SECRET;
   const providedSecret = request.headers.get("x-portal-webhook-secret");
@@ -43,10 +50,17 @@ export async function POST(request: Request) {
   }
 
   if (isRecord(body)) {
-    if (!body.ghl_location_id && appConfig.ghl.locationId) {
-      body = { ...body, ghl_location_id: appConfig.ghl.locationId };
+    let record = flattenGhlCustomData(body);
+    if (!record.ghl_location_id && appConfig.ghl.locationId) {
+      record = { ...record, ghl_location_id: appConfig.ghl.locationId };
     }
-    body = await resolveOpportunityFromContact(body as Record<string, unknown>);
+    if (!optionalString(record.ghl_opportunity_id)) {
+      const fromStandardData = standardDataOpportunityId(record);
+      if (fromStandardData) {
+        record = { ...record, ghl_opportunity_id: fromStandardData };
+      }
+    }
+    body = await resolveOpportunityFromContact(record);
   }
 
   const parsed = parseGhlInquiryPayload(body);
