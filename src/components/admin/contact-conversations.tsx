@@ -13,6 +13,7 @@ import { SlideOver, SlideOverCloseButton } from "@/components/admin/slide-over";
 import { buttonClasses } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { findUnfilledMergeTags } from "@/lib/ghl/snippet-merge-tags";
+import { splitMessageLinks } from "@/lib/ghl/message-links";
 
 // Speech-bubble button + slide-in drawer showing the primary contact's GHL
 // conversation history for this event, with a reply box that sends through
@@ -488,7 +489,14 @@ function ConversationsDrawer({
                       </p>
                     ) : null}
                     <p className="whitespace-pre-wrap break-words leading-5">
-                      {message.body || "(no text content)"}
+                      {message.body ? (
+                        <MessageBody
+                          body={message.body}
+                          outbound={message.direction === "outbound"}
+                        />
+                      ) : (
+                        "(no text content)"
+                      )}
                     </p>
                   </div>
                 </div>
@@ -859,5 +867,48 @@ function SpeechBubbleIcon({ size = 20 }: { size?: number }) {
         strokeLinejoin="round"
       />
     </svg>
+  );
+}
+
+// A message's text with every printed link shown as a short chip (the site
+// it goes to) that opens the full address in a new tab; hovering shows the
+// whole address. See splitMessageLinks.
+function MessageBody({ body, outbound }: { body: string; outbound: boolean }) {
+  return (
+    <>
+      {splitMessageLinks(body).map((piece, index) =>
+        piece.kind === "text" ? (
+          piece.text
+        ) : (
+          <a
+            className={`mx-0.5 inline-flex max-w-full items-center gap-1 rounded-md px-1.5 align-baseline text-xs font-medium whitespace-nowrap underline-offset-2 hover:underline ${
+              outbound
+                ? "bg-white/15 text-white"
+                : "bg-slate-100 text-slate-700"
+            }`}
+            href={piece.href}
+            key={index}
+            rel="noopener noreferrer"
+            target="_blank"
+            title={piece.href}
+          >
+            <svg
+              aria-hidden
+              className="h-3 w-3 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2"
+              viewBox="0 0 24 24"
+            >
+              <path d="M7 17 17 7" />
+              <path d="M7 7h10v10" />
+            </svg>
+            <span className="truncate">{piece.label}</span>
+          </a>
+        ),
+      )}
+    </>
   );
 }
