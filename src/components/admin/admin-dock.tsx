@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { logoutAction } from "@/app/admin/actions";
 import { useAdminTheme, type AdminTheme } from "@/components/admin/admin-theme";
@@ -201,8 +201,36 @@ export function AdminDock({ userEmail, showAdminNav }: AdminDockProps) {
     COLLAPSE_STORAGE_KEY,
     "false",
   );
-  const collapsed = collapsedValue === "true";
+  const pinnedCollapsed = collapsedValue === "true";
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Hover fly-out: while the rail is collapsed, pointing at it (or tabbing
+  // into it) slides it out to full width over the page, without moving the
+  // page content. A short delay keeps a passing cursor from opening it.
+  const [peeking, setPeeking] = useState(false);
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const collapsed = pinnedCollapsed && !peeking;
+  const flyingOut = pinnedCollapsed && peeking;
+
+  function clearPeekTimer() {
+    if (peekTimer.current) {
+      clearTimeout(peekTimer.current);
+      peekTimer.current = null;
+    }
+  }
+
+  function startPeek() {
+    if (!pinnedCollapsed) return;
+    clearPeekTimer();
+    peekTimer.current = setTimeout(() => setPeeking(true), 150);
+  }
+
+  function endPeek() {
+    clearPeekTimer();
+    setPeeking(false);
+  }
+
+  useEffect(() => clearPeekTimer, []);
 
   // Close the mobile drawer on navigation (state adjusted during render per
   // react.dev "storing information from previous renders") and on Escape.
@@ -224,7 +252,8 @@ export function AdminDock({ userEmail, showAdminNav }: AdminDockProps) {
   }, [drawerOpen]);
 
   function toggleCollapsed() {
-    setCollapsedValue(String(!collapsed));
+    endPeek();
+    setCollapsedValue(String(!pinnedCollapsed));
   }
 
   return (
@@ -296,50 +325,72 @@ export function AdminDock({ userEmail, showAdminNav }: AdminDockProps) {
       {/* Desktop rail: page-colored, hairline border, icons-only when
           collapsed (Supabase-style), labels when expanded. */}
       <aside
-        className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-slate-200 bg-[var(--background)] transition-[width] duration-200 lg:flex ${
-          collapsed ? "w-12" : "w-56"
+        className={`sticky top-0 z-30 hidden h-screen shrink-0 transition-[width] duration-200 lg:block ${
+          pinnedCollapsed ? "w-12" : "w-56"
         }`}
+        onBlur={(event) => {
+          if (
+            !event.currentTarget.contains(event.relatedTarget as Node | null)
+          ) {
+            endPeek();
+          }
+        }}
+        onFocus={() => {
+          if (pinnedCollapsed) setPeeking(true);
+        }}
+        onMouseEnter={startPeek}
+        onMouseLeave={endPeek}
       >
-        <Link
-          aria-label="Coordinator Admin dashboard"
-          className={`flex h-12 shrink-0 items-center gap-2.5 border-b border-slate-200 ${
-            collapsed ? "justify-center" : "px-4"
-          }`}
-          href="/admin"
-          title="Coordinator Admin"
+        <div
+          className={`absolute inset-y-0 left-0 flex flex-col overflow-hidden border-r border-slate-200 bg-[var(--background)] transition-[width,box-shadow] duration-200 ${
+            collapsed ? "w-12" : "w-56"
+          } ${flyingOut ? "shadow-xl" : ""}`}
         >
-          <WhitewaterMark className="h-5 w-auto shrink-0 text-[var(--whitewater-red)]" />
-          {collapsed ? null : (
-            <span className="truncate text-sm font-semibold text-slate-950">
-              Coordinator Admin
-            </span>
-          )}
-        </Link>
-
-        <DockNav collapsed={collapsed} showAdminNav={showAdminNav} />
-
-        <div className="border-t border-slate-200 p-2">
-          <button
-            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
-            className={`flex h-8 items-center gap-3 rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-950 ${
-              collapsed ? "w-8 justify-center" : "w-full px-2"
+          <Link
+            aria-label="Coordinator Admin dashboard"
+            className={`flex h-12 shrink-0 items-center gap-2.5 border-b border-slate-200 ${
+              collapsed ? "justify-center" : "px-4"
             }`}
-            onClick={toggleCollapsed}
-            type="button"
+            href="/admin"
+            title="Coordinator Admin"
           >
-            <Icon className="h-4 w-4 shrink-0">
-              <rect height="18" rx="2" width="18" x="3" y="3" />
-              <path d="M9 3v18" />
-              {collapsed ? (
-                <path d="m14 9 3 3-3 3" />
-              ) : (
-                <path d="m16 15-3-3 3-3" />
-              )}
-            </Icon>
+            <WhitewaterMark className="h-5 w-auto shrink-0 text-[var(--whitewater-red)]" />
             {collapsed ? null : (
-              <span className="text-[13px] font-medium">Collapse</span>
+              <span className="truncate text-sm font-semibold text-slate-950">
+                Coordinator Admin
+              </span>
             )}
-          </button>
+          </Link>
+
+          <DockNav collapsed={collapsed} showAdminNav={showAdminNav} />
+
+          <div className="border-t border-slate-200 p-2">
+            <button
+              aria-label={
+                pinnedCollapsed ? "Keep navigation open" : "Collapse navigation"
+              }
+              className={`flex h-8 items-center gap-3 rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-950 ${
+                collapsed ? "w-8 justify-center" : "w-full px-2"
+              }`}
+              onClick={toggleCollapsed}
+              type="button"
+            >
+              <Icon className="h-4 w-4 shrink-0">
+                <rect height="18" rx="2" width="18" x="3" y="3" />
+                <path d="M9 3v18" />
+                {pinnedCollapsed ? (
+                  <path d="m14 9 3 3-3 3" />
+                ) : (
+                  <path d="m16 15-3-3 3-3" />
+                )}
+              </Icon>
+              {collapsed ? null : (
+                <span className="whitespace-nowrap text-[13px] font-medium">
+                  {pinnedCollapsed ? "Keep open" : "Collapse"}
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       </aside>
     </>

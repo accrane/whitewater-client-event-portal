@@ -17,7 +17,12 @@ import type {
 // The events-page counterpart of the room calendar's "Create Event" button:
 // same modal, same behavior (link an event, pick rooms, book blocks). Data
 // for the modal loads on demand when the button is clicked.
-export function CreateEventButton() {
+// canAssignCoordinator: managers only; see ReservationModal.
+export function CreateEventButton({
+  canAssignCoordinator = true,
+}: {
+  canAssignCoordinator?: boolean;
+} = {}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -74,6 +79,7 @@ export function CreateEventButton() {
           onSave={async () => {}}
           onCreateMany={handleCreateMany}
           rooms={rooms}
+          canAssignCoordinator={canAssignCoordinator}
           ghlUsers={ghlUsers}
           portalEvents={portalEvents}
         />

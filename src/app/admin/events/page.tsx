@@ -3,14 +3,14 @@ import { redirect } from "next/navigation";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { CreateEventButton } from "@/components/admin/create-event-button";
-import { FlashBanner } from "@/components/admin/flash-banner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { ButtonLink, buttonClasses } from "@/components/ui/button";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
 import { formatDisplayDate } from "@/lib/dates";
 import { formatEventDates } from "@/lib/dates/event-dates";
-import { resolveStaffCoordinator } from "@/lib/admin/current-coordinator";
+import { resolveViewScope } from "@/lib/admin/current-coordinator";
+import { canAssignCoordinators } from "@/lib/admin/roles";
 import { EVENTS_PAGE_SIZE, listAdminEventsPage } from "@/lib/admin/events";
 import { requireStaffUser } from "@/lib/admin/session";
 
@@ -40,7 +40,7 @@ const filters = [
 type FilterKey = (typeof filters)[number]["key"];
 
 type AdminEventsPageProps = {
-  searchParams: Promise<{ status?: string; q?: string; page?: string; denied?: string }>;
+  searchParams: Promise<{ status?: string; q?: string; page?: string }>;
 };
 
 export default async function AdminEventsPage({
@@ -48,14 +48,14 @@ export default async function AdminEventsPage({
 }: AdminEventsPageProps) {
   const staff = await requireStaffUser();
   const { user } = staff;
-  // Managers see every event; coordinators only their own (matched to the
-  // event's coordinator the same way as on the Contracts page). A
-  // coordinator whose login matches nobody sees nothing, with a note why.
-  const isAdmin = staff.role === "admin";
-  const me = isAdmin ? null : await resolveStaffCoordinator(staff);
-  const coordinatorWithoutMatch = !isAdmin && !me;
+  // Every event, or one coordinator's (matched to the event's coordinator
+  // the same way as on the Contracts page): managers start on everyone,
+  // coordinators on their own, and either can switch from the top bar.
+  const scope = await resolveViewScope(staff);
+  const me = scope.me;
+  const coordinatorWithoutMatch = !scope.everyone && !me;
 
-  const { status, q, page: pageParam, denied } = await searchParams;
+  const { status, q, page: pageParam } = await searchParams;
   const activeFilter: FilterKey = filters.some((f) => f.key === status)
     ? (status as FilterKey)
     : "all";
@@ -115,23 +115,19 @@ export default async function AdminEventsPage({
           <ButtonLink href="/admin/inquiries/new" variant="primary">
             New inquiry
           </ButtonLink>
-          <CreateEventButton />
+          <CreateEventButton
+            canAssignCoordinator={canAssignCoordinators(staff.role)}
+          />
         </>
       }
       description={
-        isAdmin
+        scope.everyone
           ? "Every portal event, from new GHL inquiries through launched client portals."
-          : "Your events, from new GHL inquiries through launched client portals."
+          : `${scope.whose} events, from new GHL inquiries through launched client portals.`
       }
       title="Events"
       userEmail={user.email}
     >
-      {denied === "1" ? (
-        <FlashBanner tone="error">
-          That event belongs to another coordinator, so it can&apos;t be opened
-          from this login.
-        </FlashBanner>
-      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav
           aria-label="Filter events by status"
@@ -181,7 +177,11 @@ export default async function AdminEventsPage({
 
       {coordinatorWithoutMatch ? (
         <EmptyState
-          description="Your login has no email address to match against the coordinator on each event, so no events can be shown. Ask a manager to check your account."
+          description={
+            scope.own
+              ? "Your login has no email address to match against the coordinator on each event, so no events can be shown. Ask a manager to check your account, or switch who you're viewing in the top bar."
+              : "This coordinator can't be matched to any event's coordinator. Switch who you're viewing in the top bar."
+          }
           title="No coordinator match"
         />
       ) : filtered.length > 0 ? (
@@ -322,7 +322,9 @@ export default async function AdminEventsPage({
                 Clear filters
               </Link>
             ) : (
-              <CreateEventButton />
+              <CreateEventButton
+                canAssignCoordinator={canAssignCoordinators(staff.role)}
+              />
             )
           }
           description={
@@ -330,9 +332,11 @@ export default async function AdminEventsPage({
               ? `No events match “${query}”.`
               : activeFilter !== "all"
                 ? "No events in this status right now."
-                : isAdmin
+                : scope.everyone
                   ? "New GHL inquiries appear here automatically, or use Create Event to book one onto the room calendar."
-                  : "Events show up here once you are their coordinator. Use Create Event to book one onto the room calendar."
+                  : scope.own
+                    ? "Events show up here once you are their coordinator. To see other coordinators' events, switch who you're viewing in the top bar."
+                    : "This coordinator has no events yet. Switch who you're viewing in the top bar to see someone else's."
           }
           title={
             query || activeFilter !== "all" ? "No matching events" : "No events yet"

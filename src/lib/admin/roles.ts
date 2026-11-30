@@ -18,3 +18,13 @@ export function getUserRole(user: {
   const role = user.app_metadata?.role;
   return role === "admin" || role === "coordinator" ? role : null;
 }
+
+// Coordinators can see and work every coordinator's events, but only
+// managers choose who coordinates an event: the Opportunities card tab, the
+// event page's reassign, the reservation's Event Coordinator, and the
+// coordinator at phone intake. (Approving contracts, the other manager-only
+// step, happens in PandaDoc.) A manager viewing as a coordinator runs with
+// the coordinator role, so this follows what the coordinator would see.
+export function canAssignCoordinators(role: PortalRole | null): boolean {
+  return role === "admin";
+}

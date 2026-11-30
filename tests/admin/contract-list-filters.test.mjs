@@ -166,13 +166,19 @@ test("managers see every coordinator's contracts; coordinators only their own", 
   const all = [awaitingApproval, viewed, signedUnpaid, signedPaid, unassigned];
   const sam = { email: "sam@whitewater.org", ghlUserId: "ghl-sam", name: "Sam Rivers" };
 
-  assert.deepEqual(contractsVisibleTo(all, { isManager: true, me: null }), all);
-  assert.deepEqual(contractsVisibleTo(all, { isManager: true, me: sam }), all);
-  assert.deepEqual(contractsVisibleTo(all, { isManager: false, me: sam }), [awaitingApproval, signedUnpaid]);
+  assert.deepEqual(contractsVisibleTo(all, { everyone: true, me: null }), all);
+  assert.deepEqual(contractsVisibleTo(all, { everyone: true, me: sam }), all);
+  assert.deepEqual(contractsVisibleTo(all, { everyone: false, me: sam }), [
+    awaitingApproval,
+    signedUnpaid,
+  ]);
   // A coordinator whose login matches nobody sees nothing, not everything.
-  assert.deepEqual(contractsVisibleTo(all, { isManager: false, me: null }), []);
+  assert.deepEqual(contractsVisibleTo(all, { everyone: false, me: null }), []);
   assert.deepEqual(
-    contractsVisibleTo(all, { isManager: false, me: { email: "new@whitewater.org", ghlUserId: null, name: null } }),
+    contractsVisibleTo(all, {
+      everyone: false,
+      me: { email: "new@whitewater.org", ghlUserId: null, name: null },
+    }),
     [],
   );
 });

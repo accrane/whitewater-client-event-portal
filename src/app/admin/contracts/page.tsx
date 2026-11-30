@@ -14,7 +14,10 @@ import {
   syncOpenContracts,
   type AdminContractListItem,
 } from "@/lib/admin/contracts";
-import { resolveStaffCoordinator } from "@/lib/admin/current-coordinator";
+import {
+  resolveStaffCoordinator,
+  resolveViewScope,
+} from "@/lib/admin/current-coordinator";
 import {
   collectCoordinatorNames,
   CONTRACT_STATUS_GROUPS,
@@ -67,7 +70,10 @@ function shortDate(iso: string | null): string | null {
   if (!iso) return null;
   const value = new Date(iso);
   if (Number.isNaN(value.getTime())) return null;
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(value);
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+  }).format(value);
 }
 
 // One line under the badge saying when the last thing happened.
@@ -139,15 +145,17 @@ export default async function AdminContractsPage({
     });
   }
 
-  const [all, me] = await Promise.all([
+  const [all, me, scope] = await Promise.all([
     listAllContracts(),
     resolveStaffCoordinator(staff),
+    resolveViewScope(staff),
   ]);
 
-  // Coordinators are scoped to their own events before any filter applies;
-  // the coordinator dropdown is a manager-only control.
-  const scoped = contractsVisibleTo(all, { isManager: isAdmin, me });
-  const effectiveFilters: ContractListFilters = isAdmin
+  // Scoped to whose work the top bar shows (everyone's, or one
+  // coordinator's) before any filter applies; the coordinator dropdown is
+  // only offered on everyone's view.
+  const scoped = contractsVisibleTo(all, scope);
+  const effectiveFilters: ContractListFilters = scope.everyone
     ? filters
     : { ...filters, coordinator: null };
 
@@ -204,7 +212,9 @@ export default async function AdminContractsPage({
       description={
         isAdmin
           ? "Every PandaDoc contract across every event. Contracts waiting for approval sit at the top of Open — open one in PandaDoc to approve it."
-          : "PandaDoc contracts on your events, with where each one stands."
+          : scope.everyone
+            ? "PandaDoc contracts on every coordinator's events, with where each one stands. Managers approve contracts."
+            : `PandaDoc contracts on ${scope.own ? "your" : scope.whose} events, with where each one stands.`
       }
       title="Contracts"
       userEmail={user.email}
@@ -269,7 +279,7 @@ export default async function AdminContractsPage({
             type="search"
           />
         </label>
-        {isAdmin ? (
+        {scope.everyone ? (
           <label className="grid gap-1 text-xs font-semibold text-slate-500">
             Coordinator
             <select className={controlClass} defaultValue={filters.coordinator ?? ""} name="coordinator">
@@ -319,9 +329,13 @@ export default async function AdminContractsPage({
         ) : null}
       </form>
 
-      {!isAdmin && !me ? (
+      {!scope.everyone && !scope.me ? (
         <EmptyState
-          description="Your login has no email address to match against the coordinator on each event, so no contracts can be shown. Ask a manager to check your account."
+          description={
+            scope.own
+              ? "Your login has no email address to match against the coordinator on each event, so no contracts can be shown. Ask a manager to check your account, or switch who you're viewing in the top bar."
+              : "This coordinator can't be matched to any event's coordinator. Switch who you're viewing in the top bar."
+          }
           title="No coordinator match"
         />
       ) : rows.length === 0 ? (

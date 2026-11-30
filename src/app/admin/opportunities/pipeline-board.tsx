@@ -13,6 +13,7 @@ import {
 } from "@/components/admin/follow-up-pause-button";
 import { EventFilterFields } from "@/components/admin/event-filter-fields";
 import { OpportunityInquiryButton } from "@/components/admin/opportunity-inquiry-button";
+import { OpportunityCoordinatorMenu } from "@/components/admin/opportunity-coordinator-menu";
 import {
   OpportunityStageMenu,
   type StageMoveTarget,
@@ -171,6 +172,7 @@ export function PipelineBoard({
   initialQuery,
   initialFilters,
   coordinators,
+  assignableCoordinators,
   groupTypes,
   showValues,
   pauses,
@@ -184,6 +186,9 @@ export function PipelineBoard({
   initialFilters: OpportunityFilters;
   // Coordinators with at least one open opportunity, for the dropdown.
   coordinators: BoardCoordinator[];
+  // Every coordinator a card's coordinator tab can assign; null when this
+  // user can't assign (coordinators), and the tab is just a label.
+  assignableCoordinators: BoardCoordinator[] | null;
   // Inquiry Type values present in the pipeline, for the dropdown.
   groupTypes: string[];
   showValues: boolean;
@@ -199,10 +204,31 @@ export function PipelineBoard({
   // the server still has the card in the stage it left (GHL's search can
   // trail a move by a moment); once the server reports any other stage, the
   // server wins.
-  const [moves, setMoves] = useState<Record<string, { from: string; to: string }>>({});
-  const [moveMessage, setMoveMessage] = useState<{ text: string; warning: boolean } | null>(null);
+  const [moves, setMoves] = useState<
+    Record<string, { from: string; to: string }>
+  >({});
+  const [moveMessage, setMoveMessage] = useState<{
+    text: string;
+    warning: boolean;
+  } | null>(null);
+  // Coordinators assigned from this board, by opportunity id. Like a move,
+  // one holds only while the server still reports the coordinator the card
+  // had before; once it reports anything else, the server wins.
+  const [assignments, setAssignments] = useState<
+    Record<string, { from: string | null; to: BoardCoordinator }>
+  >({});
+  const withAssignment = (item: BoardOpportunity): BoardOpportunity => {
+    const assignment = assignments[item.id];
+    return assignment && assignment.from === item.coordinatorId
+      ? {
+          ...item,
+          coordinatorId: assignment.to.id,
+          coordinatorName: assignment.to.name,
+        }
+      : item;
+  };
   const placed = serverStages.flatMap((source) =>
-    source.items.map((item) => {
+    source.items.map(withAssignment).map((item) => {
       const move = moves[item.id];
       return { item, source: source.key, key: move?.from === source.key ? move.to : source.key };
     }),
@@ -224,6 +250,23 @@ export function PipelineBoard({
     setMoveMessage({
       text: warning ?? `Moved ${cardTitle(opportunity)} to ${stageName}.`,
       warning: Boolean(warning),
+    });
+    router.refresh();
+  };
+  const handleAssigned = (
+    opportunity: BoardOpportunity,
+    to: BoardCoordinator,
+  ) => {
+    const original = serverStages
+      .flatMap((stage) => stage.items)
+      .find((item) => item.id === opportunity.id);
+    setAssignments((current) => ({
+      ...current,
+      [opportunity.id]: { from: original?.coordinatorId ?? null, to },
+    }));
+    setMoveMessage({
+      text: `Assigned ${cardTitle(opportunity)} to ${to.name}.`,
+      warning: false,
     });
     router.refresh();
   };
@@ -284,7 +327,12 @@ export function PipelineBoard({
         ? a.eventDate.localeCompare(b.eventDate)
         : Number(!a.eventDate) - Number(!b.eventDate),
     );
-  const colorById = new Map(coordinators.map((coordinator) => [coordinator.id, coordinator.color]));
+  const colorById = new Map(
+    [...(assignableCoordinators ?? []), ...coordinators].map((coordinator) => [
+      coordinator.id,
+      coordinator.color,
+    ]),
+  );
   const coordinatorColorOf = (item: BoardOpportunity) =>
     item.coordinatorId
       ? (colorById.get(item.coordinatorId) ?? UNKNOWN_COORDINATOR_COLOR)
@@ -521,7 +569,9 @@ export function PipelineBoard({
           <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-3">
             {visible.map((opportunity) => (
               <OpportunityCard
+                assignableCoordinators={assignableCoordinators}
                 coordinatorColor={coordinatorColorOf(opportunity)}
+                onAssigned={(to) => handleAssigned(opportunity, to)}
                 flags={eventFlags[opportunity.id] ?? null}
                 key={opportunity.id}
                 moveTargets={moveTargets}
@@ -561,7 +611,9 @@ function cardTitle(opportunity: BoardOpportunity): string {
 }
 
 function OpportunityCard({
+  assignableCoordinators,
   coordinatorColor,
+  onAssigned,
   flags,
   moveTargets,
   newReply,
@@ -573,7 +625,9 @@ function OpportunityCard({
   showValue,
   stageKey,
 }: {
+  assignableCoordinators: BoardCoordinator[] | null;
   coordinatorColor: string;
+  onAssigned: (coordinator: BoardCoordinator) => void;
   flags: EventFlags | null;
   moveTargets: StageMoveTarget[];
   newReply: boolean;
@@ -600,22 +654,43 @@ function OpportunityCard({
     newReply && !opportunity.badges.some((badge) => badge.key === "client-waiting")
       ? [NEW_REPLY_BADGE, ...opportunity.badges]
       : opportunity.badges;
+  const tabClass = `truncate rounded-t-md px-2 pb-0.5 pt-1 text-[11px] font-semibold leading-tight ${
+    opportunity.coordinatorId ? "text-white" : "bg-slate-200 text-slate-600"
+  }`;
+  const tabStyle = opportunity.coordinatorId
+    ? { backgroundColor: coordinatorColor }
+    : undefined;
+  const tabLabel = opportunity.coordinatorId ? (
+    <Highlight
+      query={query}
+      text={opportunity.coordinatorName ?? "Unknown user"}
+    />
+  ) : (
+    "Unassigned"
+  );
   return (
     // The coordinator's name sits on a tab above the card in their color,
     // which carries on down the card's left edge, so a stage scans by owner.
     <div className="flex flex-col">
-      <span
-        className={`max-w-[75%] self-start truncate rounded-t-md px-2 pb-0.5 pt-1 text-[11px] font-semibold leading-tight ${
-          opportunity.coordinatorId ? "text-white" : "bg-slate-200 text-slate-600"
-        }`}
-        style={opportunity.coordinatorId ? { backgroundColor: coordinatorColor } : undefined}
-      >
-        {opportunity.coordinatorId ? (
-          <Highlight query={query} text={opportunity.coordinatorName ?? "Unknown user"} />
-        ) : (
-          "Unassigned"
-        )}
-      </span>
+      {/* For managers the tab is also the button that assigns or changes
+          the coordinator; for coordinators it's just the label. */}
+      {assignableCoordinators ? (
+        <OpportunityCoordinatorMenu
+          className={tabClass}
+          contactId={opportunity.contact?.id ?? null}
+          coordinators={assignableCoordinators}
+          currentId={opportunity.coordinatorId}
+          onAssigned={onAssigned}
+          opportunityId={opportunity.id}
+          style={tabStyle}
+        >
+          {tabLabel}
+        </OpportunityCoordinatorMenu>
+      ) : (
+        <span className={`max-w-[75%] self-start ${tabClass}`} style={tabStyle}>
+          {tabLabel}
+        </span>
+      )}
       <div
         className="flex-1 rounded-xl rounded-tl-none border border-l-4 border-slate-200 bg-slate-50 px-3 py-2.5"
         style={{ borderLeftColor: coordinatorColor }}

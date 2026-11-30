@@ -11,7 +11,6 @@ import { getAdminEventById } from "@/lib/admin/events";
 import { getUserRole } from "@/lib/admin/users";
 import { formatEventDayHeading } from "@/lib/dates";
 import { eventDayList } from "@/lib/dates/event-dates";
-import { requireEventAccess } from "@/lib/admin/event-access";
 import { requireStaffUser } from "@/lib/admin/session";
 
 import { defaultContractName } from "@/lib/contracts/shared";
@@ -39,7 +38,6 @@ export default async function AdminContractsPage({
   if (!event) {
     notFound();
   }
-  await requireEventAccess(staff, event);
 
   await syncEventContracts(eventId);
 

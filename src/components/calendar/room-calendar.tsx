@@ -17,7 +17,12 @@ import { ReservationModal } from "./reservation-modal";
 import { AddRoomModal } from "./add-room-modal";
 import { RoomLegend } from "./room-legend";
 
-export function RoomCalendar() {
+// canAssignCoordinator: managers only; see ReservationModal.
+export function RoomCalendar({
+  canAssignCoordinator = true,
+}: {
+  canAssignCoordinator?: boolean;
+} = {}) {
   const {
     rooms,
     reservations,
@@ -233,6 +238,7 @@ export function RoomCalendar() {
           onCreateMany={handleCreateMany}
           onDelete={editingReservation ? handleDelete : undefined}
           rooms={rooms}
+          canAssignCoordinator={canAssignCoordinator}
           ghlUsers={ghlUsers}
           portalEvents={portalEvents}
           reservation={editingReservation}

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getUserRole } from "../../src/lib/admin/roles.ts";
+import {
+  canAssignCoordinators,
+  getUserRole,
+} from "../../src/lib/admin/roles.ts";
 
 test("managers and coordinators keep their role", () => {
   assert.equal(getUserRole({ app_metadata: { role: "admin" } }), "admin");
@@ -27,4 +30,10 @@ test("anonymous sessions never get access, whatever their metadata", () => {
     getUserRole({ app_metadata: { role: "admin" }, is_anonymous: true }),
     null,
   );
+});
+
+test("only managers can assign coordinators", () => {
+  assert.equal(canAssignCoordinators("admin"), true);
+  assert.equal(canAssignCoordinators("coordinator"), false);
+  assert.equal(canAssignCoordinators(null), false);
 });

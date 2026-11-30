@@ -3,7 +3,11 @@ import Link from "next/link";
 
 import { AdminDock, AdminTopBar } from "@/components/admin/admin-dock";
 import { AdminThemeScope } from "@/components/admin/admin-theme";
-import { ViewAsBanner, ViewAsMenu } from "@/components/admin/view-as";
+import {
+  CoordinatorViewMenu,
+  ViewAsBanner,
+  ViewAsMenu,
+} from "@/components/admin/view-as";
 import { viewAsLabel } from "@/lib/admin/view-as";
 import { Icon } from "@/components/ui/icon";
 import { getStaffUser } from "@/lib/admin/session";
@@ -41,6 +45,30 @@ export async function AdminShell({
   // is "coordinator" and realRole is what keeps the control on screen.
   const canViewAs = portalUser?.realRole === "admin";
   const viewAs = portalUser?.viewAs ?? null;
+  // Coordinators choose whose work the lists show instead.
+  const coordinatorView = portalUser?.coordinatorView ?? null;
+  const viewSwitcher = canViewAs ? (
+    <ViewAsMenu
+      current={
+        viewAs ? { email: viewAs.email, label: viewAsLabel(viewAs) } : null
+      }
+    />
+  ) : portalUser?.realRole === "coordinator" ? (
+    <CoordinatorViewMenu
+      current={
+        coordinatorView?.kind === "all"
+          ? { kind: "all" }
+          : coordinatorView?.kind === "coordinator"
+            ? {
+                kind: "coordinator",
+                email: coordinatorView.coordinator.email,
+                label: viewAsLabel(coordinatorView.coordinator),
+              }
+            : { kind: "self" }
+      }
+      ownEmail={portalUser.user.email ?? null}
+    />
+  ) : null;
 
   return (
     <AdminThemeScope>
@@ -50,13 +78,7 @@ export async function AdminShell({
         <AdminTopBar
           title={title}
           userEmail={userEmail}
-          viewAs={
-            canViewAs ? (
-              <ViewAsMenu
-                current={viewAs ? { email: viewAs.email, label: viewAsLabel(viewAs) } : null}
-              />
-            ) : null
-          }
+          viewAs={viewSwitcher}
         />
         {viewAs ? <ViewAsBanner name={viewAsLabel(viewAs)} /> : null}
 

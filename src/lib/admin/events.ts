@@ -797,6 +797,26 @@ export async function markEventFacilitatorConfirmed(
   });
 }
 
+// The name of the event's coordinator as the portal last synced it from
+// GHL, or null. Reservations a coordinator saves take this name, since
+// only managers choose a reservation's coordinator.
+export async function getEventCoordinatorName(
+  eventId: string,
+): Promise<string | null> {
+  const supabase = createServiceRoleSupabaseClient();
+  const { data, error } = await supabase
+    .from("events")
+    .select("coordinator_name:ghl_snapshot->planner->>name")
+    .eq("id", eventId)
+    .maybeSingle();
+  if (error) {
+    throw new Error(`Unable to load the event's coordinator: ${error.message}`);
+  }
+  const name = (data as { coordinator_name?: string | null } | null)
+    ?.coordinator_name;
+  return name?.trim() ? name.trim() : null;
+}
+
 // Reassigns the event's coordinator. GHL stays the system of record (the coordinator
 // is the opportunity's assigned user, re-read on every page sync), so the GHL
 // writeback must succeed before the local snapshot updates — otherwise the

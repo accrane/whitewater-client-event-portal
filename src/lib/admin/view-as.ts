@@ -64,3 +64,54 @@ export function resolveViewAs(
   if (realRole !== "admin") return null;
   return parseViewAs(cookieValue);
 }
+
+// Coordinators choose whose work their lists show from the top bar: their
+// own (the default, no cookie), every coordinator's, or one other
+// coordinator's. Unlike a manager's view-as it changes only what is listed,
+// never the role: a coordinator viewing someone else still can't approve
+// contracts or assign coordinators. Its own cookie, only read for
+// coordinator logins, so it can't mix with a manager's view-as.
+export const COORDINATOR_VIEW_COOKIE = "portal_coordinator_view";
+
+export type CoordinatorView =
+  { kind: "all" } | { kind: "coordinator"; coordinator: ViewAs };
+
+export function serializeCoordinatorView(view: CoordinatorView): string {
+  if (view.kind === "all") return JSON.stringify({ kind: "all" });
+  const { email, ghlUserId, name } = view.coordinator;
+  return JSON.stringify({
+    kind: "coordinator",
+    coordinator: { email, ghlUserId, name },
+  });
+}
+
+// The coordinator's choice, or null for their own work. Ignored for anyone
+// who isn't a coordinator, and for a cookie that names the coordinator's
+// own login (that is the default view).
+export function resolveCoordinatorView(
+  realRole: string | null,
+  ownEmail: string | null | undefined,
+  cookieValue: string | null | undefined,
+): CoordinatorView | null {
+  if (realRole !== "coordinator" || !cookieValue) return null;
+  try {
+    const value = JSON.parse(cookieValue) as {
+      kind?: unknown;
+      coordinator?: unknown;
+    } | null;
+    if (!value || typeof value !== "object") return null;
+    if (value.kind === "all") return { kind: "all" };
+    if (value.kind !== "coordinator") return null;
+    const coordinator = parseViewAs(JSON.stringify(value.coordinator ?? null));
+    if (!coordinator) return null;
+    if (
+      ownEmail &&
+      coordinator.email.trim().toLowerCase() === ownEmail.trim().toLowerCase()
+    ) {
+      return null;
+    }
+    return { kind: "coordinator", coordinator };
+  } catch {
+    return null;
+  }
+}

@@ -24,7 +24,9 @@ export function PhoneInquiryForm({
 }: {
   inquiryTypes: string[];
   locations: string[];
-  coordinators: { id: string; name: string }[];
+  // Null for coordinators: only managers pick the coordinator, so the
+  // inquiry is left for a manager to assign.
+  coordinators: { id: string; name: string }[] | null;
 }) {
   const [state, formAction, pending] = useActionState<PhoneInquiryFormState, FormData>(
     createPhoneInquiryAction,
@@ -155,16 +157,34 @@ export function PhoneInquiryForm({
       </fieldset>
 
       <fieldset className="grid gap-3 sm:grid-cols-2">
-        <legend className="mb-2 text-sm font-semibold text-slate-950">Handling</legend>
-        <label className={labelClass}>
-          Event coordinator {expedited ? <span className="text-amber-700">(required for expedited)</span> : null}
-          <select className={inputClass} defaultValue="" name="coordinatorGhlUserId" required={expedited}>
-            <option value="">Assign later</option>
-            {coordinators.map((coordinator) => (
-              <option key={coordinator.id} value={coordinator.id}>{coordinator.name}</option>
-            ))}
-          </select>
-        </label>
+        <legend className="mb-2 text-sm font-semibold text-slate-950">
+          Handling
+        </legend>
+        {coordinators ? (
+          <label className={labelClass}>
+            Event coordinator{" "}
+            {expedited ? (
+              <span className="text-amber-700">(required for expedited)</span>
+            ) : null}
+            <select
+              className={inputClass}
+              defaultValue=""
+              name="coordinatorGhlUserId"
+              required={expedited}
+            >
+              <option value="">Assign later</option>
+              {coordinators.map((coordinator) => (
+                <option key={coordinator.id} value={coordinator.id}>
+                  {coordinator.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <p className={`${labelClass} text-slate-500`}>
+            Event coordinator: a manager assigns one after you save.
+          </p>
+        )}
         <label className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
           <input
             checked={expedited}

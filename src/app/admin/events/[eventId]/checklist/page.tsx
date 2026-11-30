@@ -5,7 +5,6 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { getAdminEventById } from "@/lib/admin/events";
 import { getEventChecklistSections } from "@/lib/admin/checklist-sections";
 import { buildMergeTagContext } from "@/lib/merge-tags";
-import { requireEventAccess } from "@/lib/admin/event-access";
 import { requireStaffUser } from "@/lib/admin/session";
 
 import { ChecklistBuilder } from "./checklist-builder";
@@ -26,7 +25,6 @@ export default async function AdminChecklistPage({
   if (!event) {
     notFound();
   }
-  await requireEventAccess(staff, event);
 
   const sections = await getEventChecklistSections(eventId);
 

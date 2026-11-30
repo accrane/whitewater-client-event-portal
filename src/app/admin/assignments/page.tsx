@@ -10,18 +10,18 @@ import {
 } from "@/lib/admin/room-calendar";
 import { pickCoordinatorColor } from "@/lib/admin/coordinator-color-rules";
 import { getCoordinatorColors } from "@/lib/admin/coordinator-colors";
-import { resolveStaffCoordinator } from "@/lib/admin/current-coordinator";
 import {
-  assignmentsVisibleTo,
-  type CurrentCoordinator,
-} from "@/lib/admin/event-filters";
+  resolveViewScope,
+  type StaffViewScope,
+} from "@/lib/admin/current-coordinator";
+import { assignmentsVisibleTo } from "@/lib/admin/event-filters";
 import { listGhlCoordinatorUsers, listGhlUsers } from "@/lib/ghl/location-data";
 import { requireStaffUser } from "@/lib/admin/session";
 
 // Events Calendar (the route keeps its original /admin/assignments address):
-// managers see every coordinator's reservations; a coordinator sees only
-// the ones in their own name (assignmentsVisibleTo).
-type AssignmentViewer = { isManager: boolean; me: CurrentCoordinator | null };
+// every coordinator's reservations, or one coordinator's, by the top bar's
+// choice (resolveViewScope, assignmentsVisibleTo).
+type AssignmentViewer = StaffViewScope;
 
 import {
   monthGridRange,
@@ -108,7 +108,6 @@ function AssignmentCard({ assignment }: { assignment: UpcomingAssignment }) {
   const isHeld = assignment.status === "held";
   const roomColor = assignment.rooms?.color ?? "#64748b";
   const start = new Date(assignment.start_datetime);
-
   return (
     <div
       className="relative rounded-xl px-3 py-2.5"
@@ -159,12 +158,9 @@ export default async function AdminAssignmentsPage({
 }: AdminAssignmentsPageProps) {
   const staff = await requireStaffUser();
   const { user } = staff;
-  const isManager = staff.role === "admin";
-  const viewer: AssignmentViewer = {
-    isManager,
-    me: isManager ? null : await resolveStaffCoordinator(staff),
-  };
-  const coordinatorWithoutMatch = !isManager && !viewer.me?.name;
+  const viewer: AssignmentViewer = await resolveViewScope(staff);
+  const everyone = viewer.everyone;
+  const coordinatorWithoutMatch = !everyone && !viewer.me?.name;
 
   const params = await searchParams;
   const view = params.view === "columns" ? "columns" : "calendar";
@@ -172,20 +168,24 @@ export default async function AdminAssignmentsPage({
   return (
     <AdminShell
       description={
-        isManager
+        everyone
           ? view === "calendar"
             ? "Every coordinator's assigned events on one month calendar, colored by coordinator. Faded chips are held rooms; solid chips are confirmed bookings."
             : "Every coordinator with their upcoming assigned events, side by side, so it's easy to spot anyone carrying too many at once. Faded cards are held rooms; solid cards are confirmed bookings."
           : view === "calendar"
-            ? "Your assigned events on a month calendar. Faded chips are held rooms; solid chips are confirmed bookings."
-            : "Your upcoming assigned events in one column. Faded cards are held rooms; solid cards are confirmed bookings."
+            ? `${viewer.whose} assigned events on a month calendar. Faded chips are held rooms; solid chips are confirmed bookings.`
+            : `${viewer.whose} upcoming assigned events in one column. Faded cards are held rooms; solid cards are confirmed bookings.`
       }
       title="Events Calendar"
       userEmail={user.email}
     >
       {coordinatorWithoutMatch ? (
         <EmptyState
-          description="Your login doesn't match a GoHighLevel user, so your events can't be picked out. Ask a manager to check that your GHL staff user has the same email address as your portal login."
+          description={
+            viewer.own
+              ? "Your login doesn't match a GoHighLevel user, so your events can't be picked out. Ask a manager to check that your GHL staff user has the same email address as your portal login, or switch who you're viewing in the top bar."
+              : "This coordinator's login doesn't match a GoHighLevel user, so their events can't be picked out. Switch who you're viewing in the top bar."
+          }
           title="No coordinator match"
         />
       ) : view === "calendar" ? (
@@ -267,7 +267,7 @@ async function CalendarView({
   // carry; a name GHL doesn't know gets a spare color for this page. A
   // coordinator's own calendar lists just them.
   const ghlUsers = allGhlUsers.filter((user) => user.role === "user");
-  const coordinatorNames = viewer.isManager
+  const coordinatorNames = viewer.everyone
     ? [...ghlUsers.map((u) => u.name)]
     : [viewer.me?.name ?? UNASSIGNED];
   for (const assignment of assignments) {
@@ -372,7 +372,7 @@ async function CalendarView({
           description="Coordinators come from your GoHighLevel users. Once GHL is configured and reservations are assigned a coordinator, their events appear here."
           title="No coordinators yet"
         />
-      ) : !viewer.isManager ? (
+      ) : !viewer.everyone ? (
         // One coordinator: no legend to filter by, just the month's count.
         <p className="text-xs text-slate-500">
           {assignments.length === 0
@@ -490,13 +490,13 @@ async function ColumnsView({
   // to someone outside that list still get their own column via
   // groupByCoordinator. A coordinator gets their one column.
   const [ghlUsers, allAssignments] = await Promise.all([
-    viewer.isManager ? listGhlCoordinatorUsers() : Promise.resolve([]),
+    viewer.everyone ? listGhlCoordinatorUsers() : Promise.resolve([]),
     listUpcomingAssignments({ from, to }),
   ]);
   const assignments = assignmentsVisibleTo(allAssignments, viewer);
 
   const groups = groupByCoordinator(
-    viewer.isManager
+    viewer.everyone
       ? [...ghlUsers.map((u) => u.name), UNASSIGNED]
       : [viewer.me?.name ?? UNASSIGNED],
     assignments,

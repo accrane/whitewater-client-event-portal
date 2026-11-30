@@ -25,7 +25,10 @@ import {
   matchesDashboardEvent,
   parseDashboardFilters,
 } from "@/lib/admin/event-filters";
-import { resolveStaffCoordinator } from "@/lib/admin/current-coordinator";
+import {
+  resolveStaffCoordinator,
+  resolveViewScope,
+} from "@/lib/admin/current-coordinator";
 import {
   listAdminEventsByIds,
   listUpcomingLaunchedEvents,
@@ -39,7 +42,10 @@ import {
   type StaleFollowUpPause,
 } from "@/lib/ghl/follow-up-pauses";
 import { daysUntil } from "@/lib/dates";
-import { eventDayList, formatEventDates } from "@/lib/dates/event-dates";
+import {
+  eventDayList,
+  formatEventDates,
+} from "@/lib/dates/event-dates";
 import { requireStaffUser } from "@/lib/admin/session";
 
 import { DashboardFilters } from "./dashboard-filters";
@@ -117,11 +123,15 @@ export default async function AdminDashboardPage({
   const { user } = staff;
 
   const isAdmin = getUserRole(user) === "admin";
-  // Managers see the whole portal; a coordinator's dashboard is their own
-  // events only (tiles and lists alike), so the coordinator filter is
-  // left out for them and ignored if it is in the address.
-  const me = await resolveStaffCoordinator(staff);
-  const scoped = !isAdmin;
+  // Whose work the dashboard covers (tiles and lists alike) comes from the
+  // top bar: everyone's (managers by default, or a coordinator on All) or
+  // one coordinator's (a coordinator's own by default). On one coordinator's
+  // view the coordinator filter is left out and ignored if it is in the
+  // address. `me` is that coordinator, or on everyone's view the signed-in
+  // user (for the "My events" filter).
+  const scope = await resolveViewScope(staff);
+  const me = scope.everyone ? await resolveStaffCoordinator(staff) : scope.me;
+  const scoped = !scope.everyone;
   const coordinatorWithoutMatch = scoped && !me;
   const parsedFilters = parseDashboardFilters(await searchParams);
   const filters = scoped ? { ...parsedFilters, coordinator: null } : parsedFilters;
@@ -216,18 +226,18 @@ export default async function AdminDashboardPage({
   return (
     <AdminShell
       description={
-        isAdmin
+        scope.everyone
           ? "Vendor submissions to review, what's happening this week, and contracts that need a signature before the deadline."
-          : "Your events: vendor submissions to review, what's happening this week, and contracts that need a signature before the deadline."
+          : `${scope.whose} events: vendor submissions to review, what's happening this week, and contracts that need a signature before the deadline.`
       }
       title="Dashboard"
       userEmail={user.email}
     >
       {coordinatorWithoutMatch ? (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          Your login has no email address to match against the coordinator on
-          each event, so nothing can be shown here. Ask a manager to check your
-          account.
+          {scope.own
+            ? "Your login has no email address to match against the coordinator on each event, so nothing can be shown here. Ask a manager to check your account, or switch who you're viewing in the top bar."
+            : "This coordinator can't be matched to any event's coordinator. Switch who you're viewing in the top bar."}
         </p>
       ) : null}
       <div className={`grid gap-4 md:grid-cols-2 ${isAdmin ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>
@@ -295,7 +305,7 @@ export default async function AdminDashboardPage({
           allEvents.map((event) => ({ inquiryType: event.eventType })),
         )}
         initialFilters={filters}
-        showCoordinatorFilter={isAdmin}
+        showCoordinatorFilter={scope.everyone}
       />
 
       <div className="grid gap-6 xl:grid-cols-2">

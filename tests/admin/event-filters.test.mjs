@@ -152,13 +152,27 @@ test("managers see every opportunity; coordinators only those assigned to their 
   const all = [mine, theirs, unassigned];
   const sam = { email: "sam@whitewater.org", ghlUserId: "ghl-sam", name: "Sam Rivers" };
 
-  assert.deepEqual(opportunitiesVisibleTo(all, { isManager: true, me: null }), all);
-  assert.deepEqual(opportunitiesVisibleTo(all, { isManager: true, me: sam }), all);
-  assert.deepEqual(opportunitiesVisibleTo(all, { isManager: false, me: sam }), [mine]);
-  // No GHL user behind the login: nothing, never everything.
-  assert.deepEqual(opportunitiesVisibleTo(all, { isManager: false, me: null }), []);
   assert.deepEqual(
-    opportunitiesVisibleTo(all, { isManager: false, me: { ...sam, ghlUserId: null } }),
+    opportunitiesVisibleTo(all, { everyone: true, me: null }),
+    all,
+  );
+  assert.deepEqual(
+    opportunitiesVisibleTo(all, { everyone: true, me: sam }),
+    all,
+  );
+  assert.deepEqual(opportunitiesVisibleTo(all, { everyone: false, me: sam }), [
+    mine,
+  ]);
+  // No GHL user behind the login: nothing, never everything.
+  assert.deepEqual(
+    opportunitiesVisibleTo(all, { everyone: false, me: null }),
+    [],
+  );
+  assert.deepEqual(
+    opportunitiesVisibleTo(all, {
+      everyone: false,
+      me: { ...sam, ghlUserId: null },
+    }),
     [],
   );
 });
@@ -171,9 +185,21 @@ test("managers see every reservation on the calendar; coordinators only those in
   const all = [mine, mineSpaced, theirs, unassigned];
   const sam = { email: "sam@whitewater.org", ghlUserId: "ghl-sam", name: "Sam Rivers" };
 
-  assert.deepEqual(assignmentsVisibleTo(all, { isManager: true, me: null }), all);
-  assert.deepEqual(assignmentsVisibleTo(all, { isManager: false, me: sam }), [mine, mineSpaced]);
-  assert.deepEqual(assignmentsVisibleTo(all, { isManager: false, me: null }), []);
-  assert.deepEqual(assignmentsVisibleTo(all, { isManager: false, me: { ...sam, name: null } }), []);
+  assert.deepEqual(
+    assignmentsVisibleTo(all, { everyone: true, me: null }),
+    all,
+  );
+  assert.deepEqual(assignmentsVisibleTo(all, { everyone: false, me: sam }), [
+    mine,
+    mineSpaced,
+  ]);
+  assert.deepEqual(
+    assignmentsVisibleTo(all, { everyone: false, me: null }),
+    [],
+  );
+  assert.deepEqual(
+    assignmentsVisibleTo(all, { everyone: false, me: { ...sam, name: null } }),
+    [],
+  );
 });
 

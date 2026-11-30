@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { buttonClasses } from "@/components/ui/button";
+import { canAssignCoordinators } from "@/lib/admin/roles";
 import { listGhlCoordinatorUsers } from "@/lib/ghl/location-data";
 import {
   fetchInquiryFieldOptions,
@@ -18,7 +19,8 @@ import { PhoneInquiryForm } from "./phone-inquiry-form";
 // webhook deliveries that never arrived.
 
 export default async function NewInquiryPage() {
-  const { user } = await requireStaffUser();
+  const { user, role } = await requireStaffUser();
+  const mayAssign = canAssignCoordinators(role);
 
   const [coordinators, options, missing] = await Promise.all([
     listGhlCoordinatorUsers(),
@@ -45,7 +47,14 @@ export default async function NewInquiryPage() {
           <PhoneInquiryForm
             inquiryTypes={options.inquiryTypes}
             locations={options.locations}
-            coordinators={coordinators.map((coordinator) => ({ id: coordinator.id, name: coordinator.name }))}
+            coordinators={
+              mayAssign
+                ? coordinators.map((coordinator) => ({
+                    id: coordinator.id,
+                    name: coordinator.name,
+                  }))
+                : null
+            }
           />
         </div>
       </section>

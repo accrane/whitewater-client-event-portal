@@ -929,6 +929,84 @@ async function assignContactCoordinator(
   });
 }
 
+// Called from the pipeline board's coordinator picker, which works on
+// opportunities rather than portal events. When the opportunity has a portal
+// event, this is exactly assignOpportunityCoordinator (GHL opportunity and
+// contact, integration log, assignment email). Without one there's no event
+// to email about, so it writes the opportunity and the contact in GHL and
+// logs both. The event is looked up here, not trusted from the browser.
+export async function assignCoordinatorToOpportunity(
+  opportunityId: string,
+  ghlUserId: string,
+  options: { contactId?: string | null; assignedByEmail?: string | null } = {},
+): Promise<OpportunitySyncOutcome> {
+  const supabase = createServiceRoleSupabaseClient();
+  const { data: linked } = await supabase
+    .from("events")
+    .select("id")
+    .eq("ghl_opportunity_id", opportunityId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (linked?.id) {
+    return assignOpportunityCoordinator(linked.id, ghlUserId, {
+      assignedByEmail: options.assignedByEmail ?? null,
+    });
+  }
+
+  const ghlLocationId = appConfig.ghl.locationId ?? null;
+  const result = await updateGhlOpportunity(opportunityId, {
+    assignedTo: ghlUserId,
+  });
+
+  await logIntegrationEvent({
+    direction: "PORTAL_TO_GHL",
+    eventType: "opportunity_assign_coordinator",
+    ghlLocationId,
+    portalEventId: null,
+    status: result.ok ? "success" : "error",
+    message: result.ok
+      ? "Coordinator assigned to the GHL opportunity from the pipeline board."
+      : "Failed assigning the coordinator to the GHL opportunity from the pipeline board.",
+    details: {
+      ghl_opportunity_id: opportunityId,
+      ghl_user_id: ghlUserId,
+      ...(result.ok ? {} : { error: result.error ?? "Unknown GHL error" }),
+    },
+  });
+
+  if (!result.ok) {
+    return {
+      ok: false,
+      skipped: false,
+      error: result.error ?? "Unknown GHL error",
+    };
+  }
+
+  const contactId = options.contactId?.trim();
+  if (contactId) {
+    const contactResult = await assignContactUser(contactId, ghlUserId);
+    await logIntegrationEvent({
+      direction: "PORTAL_TO_GHL",
+      eventType: "contact_assign_coordinator",
+      ghlLocationId,
+      portalEventId: null,
+      status: contactResult.ok ? "success" : "error",
+      message: contactResult.ok
+        ? "Coordinator assigned to the GHL contact from the pipeline board."
+        : "Failed assigning the coordinator to the GHL contact from the pipeline board.",
+      details: {
+        ghl_contact_id: contactId,
+        ghl_user_id: ghlUserId,
+        ...(contactResult.ok ? {} : { error: contactResult.error }),
+      },
+    });
+  }
+
+  return { ok: true };
+}
+
 // Called when an event is deleted: blanks the Event Planning App ID custom
 // field on the opportunity so GHL no longer references a dead portal event
 // and the inquiry flow can be re-run. Also blanks the portal link field —

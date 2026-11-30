@@ -1,10 +1,11 @@
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { RoomCalendar } from "@/components/calendar/room-calendar";
+import { canAssignCoordinators } from "@/lib/admin/roles";
 import { requireStaffUser } from "@/lib/admin/session";
 
 export default async function AdminCalendarPage() {
-  const { user } = await requireStaffUser();
+  const { user, role } = await requireStaffUser();
 
   return (
     <AdminShell
@@ -12,7 +13,7 @@ export default async function AdminCalendarPage() {
       title="Room Calendar"
       userEmail={user.email}
     >
-      <RoomCalendar />
+      <RoomCalendar canAssignCoordinator={canAssignCoordinators(role)} />
     </AdminShell>
   );
 }

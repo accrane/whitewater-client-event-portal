@@ -66,7 +66,7 @@ import {
   toIsoDate,
   venueDay,
 } from "@/lib/dates/event-dates";
-import { requireEventAccess } from "@/lib/admin/event-access";
+import { canAssignCoordinators } from "@/lib/admin/roles";
 import { requireStaffUser } from "@/lib/admin/session";
 
 import {
@@ -265,7 +265,6 @@ export default async function AdminEventDetailPage({
   if (!event) {
     notFound();
   }
-  await requireEventAccess(staff, event);
 
   const requestOrigin = getRequestOrigin(await headers());
   const portalUrl = buildPortalUrlForOrigin({
@@ -389,7 +388,8 @@ export default async function AdminEventDetailPage({
           <div className="grid gap-1 py-3 text-sm sm:grid-cols-3 sm:gap-4">
             <dt className="font-semibold text-slate-500">Coordinator</dt>
             <dd className="space-y-0.5 sm:col-span-2">
-              {ghlUsers.length > 0 ? (
+              {/* Only managers reassign; coordinators see the name. */}
+              {ghlUsers.length > 0 && canAssignCoordinators(staff.role) ? (
                 <form
                   action={updateEventCoordinatorAction}
                   className="flex flex-wrap items-center gap-2"

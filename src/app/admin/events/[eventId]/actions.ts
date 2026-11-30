@@ -27,6 +27,7 @@ import {
 } from "@/lib/admin/meal-plan";
 import { prepareAdminPortalLaunch } from "@/lib/admin/portal-launch";
 import { setEventReservationsStatus } from "@/lib/admin/room-calendar";
+import { canAssignCoordinators } from "@/lib/admin/roles";
 import { getUserRole } from "@/lib/admin/users";
 import { requireStaffUser } from "@/lib/admin/session";
 
@@ -224,6 +225,11 @@ export async function updateEventCoordinatorAction(formData: FormData) {
   }
 
   const { user } = await requireStaffUser();
+  if (!canAssignCoordinators(getUserRole(user))) {
+    throw new Error(
+      "Unable to update coordinator: only managers can assign coordinators",
+    );
+  }
 
   await updateEventCoordinator(eventId, ghlUserId, user.email ?? null);
 

@@ -2,10 +2,9 @@ import {
   calendarErrorResponse,
   requireStaffApiUser,
 } from "@/lib/admin/calendar-api";
-import {
-  createReservation,
-  listReservations,
-} from "@/lib/admin/room-calendar";
+import { getEventCoordinatorName } from "@/lib/admin/events";
+import { canAssignCoordinators, getUserRole } from "@/lib/admin/roles";
+import { createReservation, listReservations } from "@/lib/admin/room-calendar";
 import { triggerPlanningStageForEvent } from "@/lib/ghl/planning-trigger";
 import type { Database } from "@/types/database";
 
@@ -31,8 +30,19 @@ export async function POST(request: Request) {
   try {
     const user = await requireStaffApiUser();
     const body = (await request.json()) as ReservationInsert;
+    // Only managers choose a reservation's coordinator; a coordinator's
+    // reservation takes the linked event's coordinator, if it has one.
+    const coordinatorFields = canAssignCoordinators(getUserRole(user))
+      ? {}
+      : {
+          coordinator_id: null,
+          coordinator_name: body.event_id
+            ? await getEventCoordinatorName(body.event_id)
+            : null,
+        };
     const reservation = await createReservation({
       ...body,
+      ...coordinatorFields,
       created_by: body.created_by ?? user.email ?? null,
     });
 

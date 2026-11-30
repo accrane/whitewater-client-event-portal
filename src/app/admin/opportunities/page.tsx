@@ -10,15 +10,16 @@ import { appConfig } from "@/lib/env";
 import { getEventFlagsByOpportunityIds } from "@/lib/admin/events";
 import {
   collectGroupTypes,
-  type CurrentCoordinator,
   opportunitiesVisibleTo,
   type OpportunityFilters,
   parseOpportunityFilters,
+  type ViewScope,
 } from "@/lib/admin/event-filters";
 import {
   buildOpportunityBadges,
   type OpportunityPhase,
 } from "@/lib/admin/opportunity-badges";
+import { canAssignCoordinators } from "@/lib/admin/roles";
 import { getUserRole } from "@/lib/admin/users";
 import { listGhlUsers, type GhlUser } from "@/lib/ghl/location-data";
 import { getStoredContactBadges } from "@/lib/ghl/badge-cache";
@@ -41,7 +42,7 @@ import {
   UNASSIGNED_COLOR,
 } from "@/lib/admin/coordinator-colors";
 import { stageMoveNotice } from "@/lib/ghl/stage-move";
-import { resolveStaffCoordinator } from "@/lib/admin/current-coordinator";
+import { resolveViewScope } from "@/lib/admin/current-coordinator";
 import { requireStaffUser } from "@/lib/admin/session";
 
 import {
@@ -153,13 +154,11 @@ export default async function AdminOpportunitiesPage({
   const params = await searchParams;
   const tab = params.tab === "won" ? "won" : "pipeline";
   const isAdmin = getUserRole(user) === "admin";
-  // Managers see the whole pipeline; coordinators only opportunities
-  // assigned to their GHL user (opportunitiesVisibleTo).
-  const viewer = {
-    isManager: isAdmin,
-    me: isAdmin ? null : await resolveStaffCoordinator(staff),
-  };
-  const coordinatorWithoutMatch = !isAdmin && !viewer.me?.ghlUserId;
+  // The whole pipeline, or one coordinator's opportunities (assigned to
+  // their GHL user), by the top bar's choice (opportunitiesVisibleTo).
+  // Only managers can assign coordinators from the cards.
+  const viewer = await resolveViewScope(staff);
+  const coordinatorWithoutMatch = !viewer.everyone && !viewer.me?.ghlUserId;
 
   return (
     <AdminShell
@@ -169,9 +168,9 @@ export default async function AdminOpportunitiesPage({
         </ButtonLink>
       }
       description={
-        isAdmin
+        viewer.everyone
           ? "The GoHighLevel opportunity pipeline and its history, viewed from the portal. GHL remains the system of record — manage stages and contacts there."
-          : "Your opportunities from the GoHighLevel pipeline, and their history. GHL remains the system of record — manage stages and contacts there."
+          : `${viewer.whose} opportunities from the GoHighLevel pipeline, and their history. GHL remains the system of record — manage stages and contacts there.`
       }
       title="Opportunities"
       userEmail={user.email}
@@ -201,11 +200,16 @@ export default async function AdminOpportunitiesPage({
 
       {coordinatorWithoutMatch ? (
         <EmptyState
-          description="Your login doesn't match a GoHighLevel user, so no opportunities can be shown. Ask a manager to check that your GHL staff user has the same email address as your portal login."
+          description={
+            viewer.own
+              ? "Your login doesn't match a GoHighLevel user, so no opportunities can be shown. Ask a manager to check that your GHL staff user has the same email address as your portal login, or switch who you're viewing in the top bar."
+              : "This coordinator's login doesn't match a GoHighLevel user, so their opportunities can't be picked out. Switch who you're viewing in the top bar."
+          }
           title="No coordinator match"
         />
       ) : tab === "pipeline" ? (
         <PipelineView
+          canAssign={canAssignCoordinators(staff.role)}
           filters={parseOpportunityFilters(params)}
           query={params.q ?? ""}
           showValues={isAdmin}
@@ -225,7 +229,7 @@ export default async function AdminOpportunitiesPage({
   );
 }
 
-type OpportunityViewer = { isManager: boolean; me: CurrentCoordinator | null };
+type OpportunityViewer = ViewScope;
 
 function coordinatorNameById(users: GhlUser[], userId: string | null) {
   return userId
@@ -252,12 +256,14 @@ function stagePhase(stage: { key: string; name: string }): OpportunityPhase {
 // and filters are applied client-side in the board; this view only reads
 // them from the URL so the first render already matches.
 async function PipelineView({
+  canAssign,
   filters,
   query,
   showValues,
   stageParam,
   viewer,
 }: {
+  canAssign: boolean;
   filters: OpportunityFilters;
   query: string;
   showValues: boolean;
@@ -435,11 +441,22 @@ async function PipelineView({
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const groupTypes = collectGroupTypes(opportunities);
+  // Everyone the coordinator tab on a card can assign: GHL coordinators
+  // (ACCOUNT-USER), the same people the other coordinator pickers offer.
+  const assignableCoordinators: BoardCoordinator[] = ghlUsers
+    .filter((user) => user.role === "user")
+    .map((user) => ({
+      id: user.id,
+      name: user.name,
+      color: coordinatorColors.get(user.id) ?? UNASSIGNED_COLOR,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   return (
     <ContactBadgesProvider badges={badges}>
       <PipelineBoard
         activeKey={activeStage.key}
+        assignableCoordinators={canAssign ? assignableCoordinators : null}
         coordinators={coordinators}
         eventFlags={Object.fromEntries(eventFlags)}
         groupTypes={groupTypes}

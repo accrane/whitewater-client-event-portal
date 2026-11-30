@@ -5,7 +5,6 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { getAdminEventById } from "@/lib/admin/events";
 import { getScheduleItems } from "@/lib/admin/event-schedule";
 import { buildMergeTagContext } from "@/lib/merge-tags";
-import { requireEventAccess } from "@/lib/admin/event-access";
 import { requireStaffUser } from "@/lib/admin/session";
 
 import { ScheduleBuilder } from "./schedule-builder";
@@ -26,7 +25,6 @@ export default async function AdminSchedulePage({
   if (!event) {
     notFound();
   }
-  await requireEventAccess(staff, event);
 
   const items = await getScheduleItems(eventId);
 

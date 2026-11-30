@@ -435,45 +435,48 @@ export function matchesContractFilters(
   );
 }
 
-// Whose contracts a signed-in user may see at all, before any filter:
-// managers every event's, coordinators only their own events' (and nothing
-// when their login can't be matched to a coordinator).
+// Whose work a page lists (resolveViewScope): everyone's, or one
+// coordinator's. Managers default to everyone and coordinators to
+// themselves; either can switch from the top bar. A scoped view whose
+// coordinator can't be matched lists nothing.
+export type ViewScope = { everyone: boolean; me: CurrentCoordinator | null };
+
+// Whose contracts a page lists, before any filter: every event's, or only
+// the scoped coordinator's events'.
 export function contractsVisibleTo<T extends { event: FilterableEvent }>(
   contracts: T[],
-  viewer: { isManager: boolean; me: CurrentCoordinator | null },
+  viewer: ViewScope,
 ): T[] {
-  if (viewer.isManager) return contracts;
+  if (viewer.everyone) return contracts;
   const me = viewer.me;
   if (!me) return [];
   return contracts.filter((contract) => isCurrentCoordinatorsEvent(contract.event, me));
 }
 
-// Which GHL opportunities a signed-in user may see (Opportunities page):
-// managers all of them, coordinators only those assigned to their GHL user.
+// Which GHL opportunities the Opportunities page lists: all of them, or only
+// those assigned to the scoped coordinator's GHL user.
 // The portal keeps the opportunity's assignee and the contact's owner in
 // step (assignOpportunityCoordinator), so "my contacts' opportunities" is
 // the assignee. A coordinator with no GHL user sees none — the search
 // result carries no email or name to fall back on.
 export function opportunitiesVisibleTo<T extends { assignedTo: string | null }>(
   opportunities: T[],
-  viewer: { isManager: boolean; me: CurrentCoordinator | null },
+  viewer: ViewScope,
 ): T[] {
-  if (viewer.isManager) return opportunities;
+  if (viewer.everyone) return opportunities;
   const ghlUserId = viewer.me?.ghlUserId;
   if (!ghlUserId) return [];
   return opportunities.filter((opportunity) => opportunity.assignedTo === ghlUserId);
 }
 
-// Which room reservations a signed-in user may see on the Events Calendar:
-// managers all of them, coordinators only reservations carrying their own
-// name (reservations store the coordinator as text, the name picked when
+// Which room reservations the Events Calendar lists: all of them, or only
+// reservations carrying the scoped coordinator's name (reservations store the coordinator as text, the name picked when
 // the rooms were reserved — the same name the calendar groups and colors
 // by). A coordinator with no GHL match has no name to match and sees none.
-export function assignmentsVisibleTo<T extends { coordinator_name: string | null }>(
-  assignments: T[],
-  viewer: { isManager: boolean; me: CurrentCoordinator | null },
-): T[] {
-  if (viewer.isManager) return assignments;
+export function assignmentsVisibleTo<
+  T extends { coordinator_name: string | null },
+>(assignments: T[], viewer: ViewScope): T[] {
+  if (viewer.everyone) return assignments;
   const name = viewer.me?.name?.trim().toLowerCase();
   if (!name) return [];
   return assignments.filter(

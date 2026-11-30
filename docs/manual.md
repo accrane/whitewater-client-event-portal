@@ -1,6 +1,6 @@
 # Portal Manual
 
-_Last updated: 2026-10-12._
+_Last updated: 2026-11-30._
 
 This is the working guide for the Whitewater event portal: what each screen
 is for, how an event moves from inquiry to event day, and what happens
@@ -29,7 +29,7 @@ pipeline in GHL reflects what actually happened.
 | Person | Where they work | Access |
 | --- | --- | --- |
 | **Manager** | The portal — everything, including the Admin section, user management, reports, and dollar values | Portal login, Manager role |
-| **Coordinator** | The portal — daily event work on their own events; no Admin section, no Settings, no Companies directory, no dollar values | Portal login, Coordinator role |
+| **Coordinator** | The portal — daily event work on any coordinator's events (their own shown by default); no Admin section, no Settings, no Companies directory, no dollar values, and they can't approve contracts or assign coordinators | Portal login, Coordinator role |
 | **Client** | Their event portal page | A private link the coordinator sends; no login |
 | **Sales** | GoHighLevel | GHL login |
 
@@ -92,7 +92,10 @@ company, group or event name, inquiry type, location, date of interest,
 guests, activity interest, notes, and the yes/no questions — plus the event
 coordinator and an **Expedited** box. Expedited starts ticked when the date
 of interest is within 14 days and can be flipped either way; it needs an
-email address (the portal link goes out by email) and a coordinator.
+email address (the portal link goes out by email) and, when a manager takes
+the call, a coordinator. Only managers pick the coordinator here: a
+coordinator's inquiry, expedited or not, is saved unassigned for a manager
+to assign.
 
 **Automatically, on save:**
 - The GHL contact is created or matched by email/phone and tagged as a
@@ -151,6 +154,8 @@ Booked, or Lost? The stage is left alone.
   opportunity's date of interest);
 - choose the portal event in **Linked Event**;
 - pick the **Event Coordinator** (the list shows GHL staff coordinators only).
+  Managers only: for a coordinator the field shows the linked event's
+  coordinator, and the reservation takes it.
 
 **Automatically:**
 - Linking a reservation to an event moves the GHL opportunity to
@@ -562,17 +567,17 @@ contact and opportunity are otherwise untouched.
 
 | Screen | What it's for |
 | --- | --- |
-| **Dashboard** | Managers see the whole portal; a coordinator's dashboard is their own events only — the tiles count their events, every list below shows only their events, and there is no coordinator filter (nor the Integration review tile, which managers act on from the logs). Metric tiles, then a filter row (the same coordinator, group size, event date, and group type filters as Opportunities, plus **My events** to see only your own; managers only for the coordinator part), then: **Vendor submissions** awaiting approval; **Upcoming events** split into today (including multi-day events already under way, shown as Day 2 of 3) and the next seven days; **Contracts** with recently signed ones and a red **Needs attention** list — launched events within three weeks with no signed contract and, inside two weeks, signed-but-unpaid ones (shown as **Signed, check pending** when every unpaid contract is marked Paying by check), with an **All upcoming** switch that lists every launched event still missing a signed contract however far out; **Paused follow-ups** older than 14 days. The filters narrow every list; the metric tiles stay portal-wide for managers. |
-| **Events** | Portal events, newest first, 50 to a page. Managers see every event; a coordinator sees only events where they are the coordinator (an event is theirs once they are picked as its Event Coordinator — when reserving rooms, at phone intake, or by reassigning on the event page). An event with no coordinator yet isn't on any coordinator's list. Pages are 50 to a page with Previous/Next at the bottom. Status filters (Draft, Launched, Past) show how many events each holds, and the search box finds an event by name, type, or coordinator across every page. Open one to work it. An event with checklist sections the client has marked ready for review shows a **checklist** count, and one with vendors waiting shows a **vendor** count. |
+| **Dashboard** | Covers whoever the top bar's **Viewing** choice shows: managers see the whole portal; a coordinator starts on their own events — the tiles count those events, every list below shows only those, and there is no coordinator filter — and can switch to **All coordinators** (with the coordinator filter) or to one coordinator. The Integration review tile is managers only, since they act on it from the logs. Metric tiles, then a filter row (the same coordinator, group size, event date, and group type filters as Opportunities, plus **My events** to see only your own; the coordinator part only when viewing everyone), then: **Vendor submissions** awaiting approval; **Upcoming events** split into today (including multi-day events already under way, shown as Day 2 of 3) and the next seven days; **Contracts** with recently signed ones and a red **Needs attention** list — launched events within three weeks with no signed contract and, inside two weeks, signed-but-unpaid ones (shown as **Signed, check pending** when every unpaid contract is marked Paying by check), with an **All upcoming** switch that lists every launched event still missing a signed contract however far out; **Paused follow-ups** older than 14 days. The filters narrow every list; the metric tiles stay portal-wide for managers. |
+| **Events** | Portal events, newest first, 50 to a page. Managers see every event; a coordinator starts on the events where they are the coordinator and can switch to everyone's or another coordinator's with **Viewing** in the top bar (an event is a coordinator's once a manager picks them as its Event Coordinator — when reserving rooms, at phone intake, by reassigning on the event page, or from the coordinator tab on an Opportunities card). An event with no coordinator yet only shows when viewing everyone. Pages are 50 to a page with Previous/Next at the bottom. Status filters (Draft, Launched, Past) show how many events each holds, and the search box finds an event by name, type, or coordinator across every page. An event with checklist sections the client has marked ready for review shows a **checklist** count, and one with vendors waiting shows a **vendor** count. Open one to work it. |
 | **New inquiry** | Phone intake form (creates the GHL contact and opportunity, then the draft event; Expedited opens the room-hold window) and the backfill list of GHL opportunities without a portal event. |
 | **Event page** | Summary (with the contracts list), coordinator, primary contact with the conversations, notes, and tasks buttons and the follow-ups pause switch, facilitator, room bookings, launch, review queues. |
 | **— Contracts** | PandaDoc contracts for the event: create, edit unsigned ones, history with status and totals, signed PDF, refresh status. |
 | **— Checklist** | The event's checklist. |
 | **— Schedule & Notes** | Event-day schedule grid and sectioned notes. |
-| **Contracts** | Every PandaDoc contract in one list. **Open** holds anything not yet signed, with contracts waiting for a manager's approval at the top and, for managers, an **Approve in PandaDoc** button that opens the document directly (coordinators see the status but no PandaDoc buttons); **History** holds signed, declined, and voided ones. Search by contract, event, or customer name; filter by coordinator (managers only), status, and event date. Click a **column heading** (Contract, Event date, Coordinator, Customer, Status, or Amount) to sort the list by it: click again to reverse it, and a third time to go back to the usual order. Sorting by **Status** keeps each status together — on Open, everything waiting for approval, then failed and draft ones, then awaiting signature, then viewed; on History, signed, then signed but unpaid, then declined, then voided. The sort stays on while you filter, search, or switch tabs. Managers see every event's contracts; coordinators see only their own. **Refresh statuses** re-reads every open contract from PandaDoc. |
+| **Contracts** | Every PandaDoc contract in one list. **Open** holds anything not yet signed, with contracts waiting for a manager's approval at the top and, for managers, an **Approve in PandaDoc** button that opens the document directly (coordinators see the status but no PandaDoc buttons); **History** holds signed, declined, and voided ones. Search by contract, event, or customer name; filter by coordinator (when viewing everyone), status, and event date. Click a **column heading** (Contract, Event date, Coordinator, Customer, Status, or Amount) to sort the list by it: click again to reverse it, and a third time to go back to the usual order. Sorting by **Status** keeps each status together — on Open, everything waiting for approval, then failed and draft ones, then awaiting signature, then viewed; on History, signed, then signed but unpaid, then declined, then voided. The sort stays on while you filter, search, or switch tabs. Managers see every event's contracts; coordinators start on their own and can switch with **Viewing** in the top bar. **Refresh statuses** re-reads every open contract from PandaDoc. |
 | **Room Calendar** | The reservation board; where events get rooms and coordinators. |
-| **Events Calendar** | Month calendar of assigned events, colored by coordinator (the same colors as on Opportunities). Managers see every coordinator's events, with legend chips to filter by coordinator; a coordinator sees only the events reserved in their name, with no legend. Click a chip to see every room booked that day with times and held/booked status, and an **Open event** link. The legend chips show that month's workload. A **Columns** toggle shows the original one-column-per-coordinator view with a date range (one column for a coordinator). |
-| **Opportunities** | The GHL pipeline, one stage at a time. Managers see every opportunity; a coordinator sees only the ones assigned to them in GHL (the portal assigns the opportunity and the contact together when you pick a coordinator), on both the Pipeline and Won tabs — stage counts, new-reply dots and the coordinator row count only those. An inquiry nobody has picked up yet isn't on any coordinator's board. Layout: stage tabs with counts above that stage's cards, a search box that filters by name, contact, email, phone, or coordinator, and a filter row under the tabs for **coordinator** (including Unassigned), **group size** (a guest-count minimum and/or maximum), **event date** (from/to), and **group type** (the inquiry type). Filters and search combine, the tabs switch to per-stage match counts while any are active, and the choices stay in the page address so they survive switching stages. Every coordinator has a color of their own, the same one they have on the Events Calendar. Each card has a small tab above it with the coordinator's name in their color, and the color carries on down the card's left edge; unassigned cards have a grey **Unassigned** tab. Cards are in event-date order, soonest first (dates already passed come first; cards with no date come last). Above the cards, a row of names shows how many cards each coordinator has in that stage. Click a name to see only their cards, and the stage tabs then count their cards in every stage (click the name again to show everyone). Colors are handed out automatically: a new coordinator gets a color nobody else has, and nobody else's changes. Each card is titled with the group or event name (or the company when no group name was given) and shows the contact, company, event date, guest count, and group type. A **stage guide** explains what has happened and what to do next. Each card has an **original inquiry** button (opens everything the contact put on the website form, or a coordinator recorded by phone), the conversations, notes, and tasks buttons, the pause switch, and a **move** button (two arrows) for changing its stage; hover any of them for a label. The move button lists every other stage; pick one and confirm, and the card moves to that tab straight away. Some moves set things off, and the menu says so before you confirm: moving to **Proposal Sent** starts GHL's proposal follow-up chase (so only move it there once the client actually has the proposal), and moving to **Booked** only changes the stage (rooms are still booked by the contract's first payment). Moving to **Lost** asks for a reason — optional, but it's saved as a note on the contact in GHL so everyone can see why the deal ended. A column of status badges down the right side of each card shows what needs attention (see **Opportunities card badges** below). When a client writes in (email, text, chat), their card gets a blue **New reply** badge and a red dot on the conversations button, and the stage tab gets a red dot too, so you can see at a glance which stages have clients waiting. Opening that contact's conversations (or replying) clears it. In the conversations, links in emails and texts show as a small chip with the site's name instead of the full address. Click the chip to open the link in a new tab, or hover over it to see the whole address. The **Won** tab is the contact list for rebooking. |
+| **Events Calendar** | Month calendar of assigned events, colored by coordinator (the same colors as on Opportunities). Managers see every coordinator's events, with legend chips to filter by coordinator; a coordinator starts on the events reserved in their name, with no legend, and can switch to everyone's (with the legend) or another coordinator's with **Viewing** in the top bar. Click a chip to see every room booked that day with times and held/booked status, and an **Open event** link. The legend chips show that month's workload. A **Columns** toggle shows the original one-column-per-coordinator view with a date range (one column for a coordinator). |
+| **Opportunities** | The GHL pipeline, one stage at a time. Managers see every opportunity; a coordinator starts on the ones assigned to them in GHL (the portal assigns the opportunity and the contact together when a coordinator is picked), on both the Pipeline and Won tabs — stage counts, new-reply dots and the coordinator row count only those — and can switch to everyone's or another coordinator's with **Viewing** in the top bar. An inquiry nobody has picked up yet only shows when viewing everyone. Layout: stage tabs with counts above that stage's cards, a search box that filters by name, contact, email, phone, or coordinator, and a filter row under the tabs for **coordinator** (including Unassigned), **group size** (a guest-count minimum and/or maximum), **event date** (from/to), and **group type** (the inquiry type). Filters and search combine, the tabs switch to per-stage match counts while any are active, and the choices stay in the page address so they survive switching stages. Every coordinator has a color of their own, the same one they have on the Events Calendar. Each card has a small tab above it with the coordinator's name in their color, and the color carries on down the card's left edge; unassigned cards have a grey **Unassigned** tab. Managers can click the name on the tab (or **Unassigned**) to assign or change the coordinator: pick a name from the list and confirm. That updates the opportunity and the contact in GHL and emails the coordinator, the same as picking a coordinator when you reserve rooms. For coordinators the tab is just a label. Cards are in event-date order, soonest first (dates already passed come first; cards with no date come last). Above the cards, a row of names shows how many cards each coordinator has in that stage. Click a name to see only their cards, and the stage tabs then count their cards in every stage (click the name again to show everyone). Colors are handed out automatically: a new coordinator gets a color nobody else has, and nobody else's changes. Each card is titled with the group or event name (or the company when no group name was given) and shows the contact, company, event date, guest count, and group type. A **stage guide** explains what has happened and what to do next. Each card has an **original inquiry** button (opens everything the contact put on the website form, or a coordinator recorded by phone), the conversations, notes, and tasks buttons, the pause switch, and a **move** button (two arrows) for changing its stage; hover any of them for a label. The move button lists every other stage; pick one and confirm, and the card moves to that tab straight away. Some moves set things off, and the menu says so before you confirm: moving to **Proposal Sent** starts GHL's proposal follow-up chase (so only move it there once the client actually has the proposal), and moving to **Booked** only changes the stage (rooms are still booked by the contract's first payment). Moving to **Lost** asks for a reason — optional, but it's saved as a note on the contact in GHL so everyone can see why the deal ended. A column of status badges down the right side of each card shows what needs attention (see **Opportunities card badges** below). When a client writes in (email, text, chat), their card gets a blue **New reply** badge and a red dot on the conversations button, and the stage tab gets a red dot too, so you can see at a glance which stages have clients waiting. Opening that contact's conversations (or replying) clears it. In the conversations, links in emails and texts show as a small chip with the site's name instead of the full address. Click the chip to open the link in a new tab, or hover over it to see the whole address. The **Won** tab is the contact list for rebooking. |
 | **Manual** | This guide. Opens in a new tab from the **?** beside the theme switch. |
 
 ### Opportunities card badges
@@ -611,6 +616,29 @@ first. Hover one to see why it's there. A card with nothing to flag has none.
 | **Companies** | Company directory from the Salesforce archive: contacts, booking history, live booking stats. Past events list their PandaDoc documents (contract, additions, final payment) with each one's status; click one to open it in PandaDoc, where you need to be signed in. Dollar values are manager-only. |
 | **SF Migration** | Review Salesforce contacts staged for the move to GHL: pull, search, spot duplicates, approve or exclude. |
 
+### Whose work you're looking at (coordinators)
+
+Coordinators can see and work every coordinator's events. The **Viewing**
+button at the top of every page, beside the theme switch, picks whose work
+the lists show: the Dashboard, Events, Opportunities, Contracts, and the
+Events Calendar.
+
+- **Me** is where you start: only your own events, opportunities and
+  contracts.
+- **All coordinators** shows everyone's, with the same coordinator filters
+  managers have.
+- Pick a **coordinator's name** to see just theirs.
+
+Any event page opens for you, whoever its coordinator is, and you can work
+it as usual. Two things stay with managers: **approving contracts** (in
+PandaDoc) and **assigning the coordinator**. That covers the coordinator tab
+on Opportunities cards, the event page's Coordinator field, the Event
+Coordinator in the reservation window (a reservation you save takes the
+event's coordinator), and the coordinator at phone intake.
+
+Your choice stays for eight hours and resets when you sign out. The button
+is on the desktop layout.
+
 ### Viewing the portal as a coordinator (managers only)
 
 Managers have a **View as** button at the top of every page, beside the
@@ -618,17 +646,15 @@ theme switch. It lists every portal login with the Coordinator role (the
 same list as Admin → Users), so a test coordinator you create there shows
 up straight away; a login with no matching GHL user is listed by email.
 Pick one and the portal shows what that coordinator sees: the Admin section and dollar values disappear, the PandaDoc approval
-links go away, and lists that are limited to a coordinator's own events
-(such as Contracts and the dashboard's **My events**) show that
-coordinator's. It's there for checking a coordinator's screens without
+links and coordinator pickers go away, and the lists show that
+coordinator's own work, as theirs do when they first sign in. It's there for checking a coordinator's screens without
 signing in as them.
 
 - A yellow bar across the top says whose view you're in for as long as it's
   on. Click **Back to manager view** on the bar (or in the View as menu) to
   return. You can also switch straight to another coordinator from the menu.
-- While it's on you can only do what a coordinator can do. If you switch
-  while looking at an event that isn't that coordinator's, you're taken to
-  the Events list with a note, since they couldn't open it either.
+- While it's on you can only do what a coordinator can do: no approving
+  contracts and no assigning coordinators.
 - Anything you save is still **recorded as you**, not as the coordinator:
   notes, tasks, messages, and "changed by" all carry your own name.
 - It turns itself off after eight hours and when you sign out. It only

@@ -93,6 +93,10 @@ interface ReservationModalProps {
   reservation?: Reservation | null;
   defaultRoomId?: string;
   defaultStart?: Date;
+  // Only managers choose the Event Coordinator. For a coordinator the field
+  // is read-only and the server gives the reservation the linked event's
+  // coordinator.
+  canAssignCoordinator?: boolean;
 }
 
 let nextBlockKey = 1;
@@ -108,6 +112,7 @@ export function ReservationModal({
   reservation,
   defaultRoomId,
   defaultStart,
+  canAssignCoordinator = true,
 }: ReservationModalProps) {
   const isEditing = !!reservation;
 
@@ -204,7 +209,7 @@ export function ReservationModal({
       ? (reservation?.coordinator_name ?? null)
       : (ghlUsers.find((u) => u.id === coordinatorSel)?.name ?? null);
   const coordinatorUserId =
-    coordinatorSel && coordinatorSel !== "__legacy__"
+    canAssignCoordinator && coordinatorSel && coordinatorSel !== "__legacy__"
       ? coordinatorSel
       : undefined;
 
@@ -421,26 +426,34 @@ export function ReservationModal({
               <label className="block text-sm font-medium text-slate-700 mb-1">
                 Event Coordinator
               </label>
-              <select
-                value={coordinatorSel}
-                onChange={(e) => setCoordinatorSel(e.target.value)}
-                className={inputClass}
-              >
-                <option value="">None</option>
-                {/* Keep a coordinator who no longer matches a GHL user */}
-                {coordinatorSel === "__legacy__" && (
-                  <option value="__legacy__">
-                    {reservation?.coordinator_name}
-                  </option>
-                )}
-                {ghlUsers.map((user) => (
-                  <option key={user.id} value={user.id}>
-                    {user.name}
-                  </option>
-                ))}
-              </select>
+              {canAssignCoordinator ? (
+                <select
+                  value={coordinatorSel}
+                  onChange={(e) => setCoordinatorSel(e.target.value)}
+                  className={inputClass}
+                >
+                  <option value="">None</option>
+                  {/* Keep a coordinator who no longer matches a GHL user */}
+                  {coordinatorSel === "__legacy__" && (
+                    <option value="__legacy__">
+                      {reservation?.coordinator_name}
+                    </option>
+                  )}
+                  {ghlUsers.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                  {reservation?.coordinator_name || "The event's coordinator"}
+                </p>
+              )}
               <p className="mt-1 text-xs text-slate-400">
-                Also assigned to the opportunity in GHL.
+                {canAssignCoordinator
+                  ? "Also assigned to the opportunity in GHL."
+                  : "Follows the linked event's coordinator. Only managers change it."}
               </p>
             </div>
           </div>

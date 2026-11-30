@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 
+import { canAssignCoordinators, getUserRole } from "@/lib/admin/roles";
 import { requireStaffUser } from "@/lib/admin/session";
 import {
   backfillInquiryEvent,
@@ -50,8 +51,19 @@ export async function createPhoneInquiryAction(
   if (expedited && !email) {
     return { error: "Expedited events need an email address: the portal link goes out by email.", existing: null };
   }
-  if (expedited && !text(formData, "coordinatorGhlUserId")) {
-    return { error: "Expedited events need a coordinator so the room holds are assigned.", existing: null };
+  // Only managers pick the coordinator (canAssignCoordinators); a
+  // coordinator's inquiry is left unassigned for a manager to fill in, even
+  // when it's expedited.
+  const mayAssign = canAssignCoordinators(getUserRole(portalUser.user));
+  const coordinatorGhlUserId = mayAssign
+    ? text(formData, "coordinatorGhlUserId")
+    : null;
+  if (expedited && mayAssign && !coordinatorGhlUserId) {
+    return {
+      error:
+        "Expedited events need a coordinator so the room holds are assigned.",
+      existing: null,
+    };
   }
 
   const result = await createPhoneInquiry({
@@ -72,7 +84,7 @@ export async function createPhoneInquiryAction(
     visitedPrior: yesNo(formData, "visitedPrior"),
     dateFlexibility: yesNo(formData, "dateFlexibility"),
     accommodationInterest: yesNo(formData, "accommodationInterest"),
-    coordinatorGhlUserId: text(formData, "coordinatorGhlUserId"),
+    coordinatorGhlUserId,
     expedited,
     takenByEmail: portalUser.user.email ?? null,
   });
