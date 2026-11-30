@@ -1,4 +1,3 @@
-import { recomputeChecklistDueDates } from "@/lib/admin/checklist-templates";
 import { mergeEventSnapshot, parseGhlSnapshot } from "@/lib/admin/events";
 import {
   addEventReservation,
@@ -77,7 +76,6 @@ export type ChangeEventDatesOutcome =
       released: number;
       added: number;
       failed: RoomChangeFailure[];
-      checklistDueDatesChanged: number;
     }
   | { ok: false; error: string };
 
@@ -130,7 +128,6 @@ export async function changeEventDates(
       released: 0,
       added: 0,
       failed: [],
-      checklistDueDatesChanged: 0,
     };
   }
 
@@ -196,18 +193,6 @@ export async function changeEventDates(
       eventDate: startDate,
       eventEndDate: endDate,
     });
-  }
-
-  let checklistDueDatesChanged = 0;
-  if (startChanged) {
-    try {
-      checklistDueDatesChanged = await recomputeChecklistDueDates(
-        input.eventId,
-        startDate,
-      );
-    } catch (dueDateError) {
-      console.error("Failed moving checklist due dates", dueDateError);
-    }
   }
 
   const roomName = (reservationId: string) =>
@@ -358,8 +343,10 @@ export async function changeEventDates(
     moved,
     released,
     added,
-    failed: failed.map((failure) => ({ room: failure.room, reason: failure.reason })),
-    checklist_due_dates_changed: checklistDueDatesChanged,
+    failed: failed.map((failure) => ({
+      room: failure.room,
+      reason: failure.reason,
+    })),
     changed_by: input.changedBy,
   };
   await logIntegrationEvent({
@@ -382,7 +369,6 @@ export async function changeEventDates(
     released,
     added,
     failed,
-    checklistDueDatesChanged,
   };
 }
 

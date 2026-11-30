@@ -1,9 +1,4 @@
 import {
-  buildClientChecklistCompletionUpdate,
-  buildClientChecklistDisplayItems,
-  type ClientChecklistDisplayItem,
-} from "@/lib/client/checklist-presenters";
-import {
   buildClientUploadInsert,
   buildClientUploadStoragePath,
   CLIENT_UPLOAD_BUCKET,
@@ -24,7 +19,6 @@ import type { GhlEventSnapshot } from "@/types/portal";
 import { randomUUID } from "node:crypto";
 
 type EventRow = Database["public"]["Tables"]["events"]["Row"];
-type ChecklistRow = Database["public"]["Tables"]["event_checklist_items"]["Row"];
 type VendorRow = Database["public"]["Tables"]["vendors"]["Row"];
 type UploadRow = Database["public"]["Tables"]["uploads"]["Row"];
 
@@ -61,12 +55,9 @@ export type ClientPortalEvent = {
   // Planned menu from the coordinator. Carries catalog prices; the portal
   // page must not print them.
   mealPlan: MealPlan;
-  checklistItems: ClientChecklistItem[];
   vendors: ClientVendor[];
   uploads: ClientUpload[];
 };
-
-export type ClientChecklistItem = ClientChecklistDisplayItem;
 
 export type ClientVendor = {
   id: string;
@@ -92,15 +83,7 @@ export async function getClientPortalEventByToken(
   }
 
   const supabase = createServiceRoleSupabaseClient();
-  const [checklistResult, vendorResult, uploadResult] = await Promise.all([
-    supabase
-      .from("event_checklist_items")
-      .select(
-        "id, title, description, required, client_visible, client_completable, status, due_date_override, sort_order",
-      )
-      .eq("event_id", event.id)
-      .eq("client_visible", true)
-      .order("sort_order", { ascending: true }),
+  const [vendorResult, uploadResult] = await Promise.all([
     supabase
       .from("vendors")
       .select("id, vendor_type, company_name, contact_name")
@@ -114,12 +97,6 @@ export async function getClientPortalEventByToken(
       .limit(10),
   ]);
 
-  if (checklistResult.error) {
-    throw new Error(
-      `Unable to load client checklist items: ${checklistResult.error.message}`,
-    );
-  }
-
   if (vendorResult.error) {
     throw new Error(`Unable to load client vendors: ${vendorResult.error.message}`);
   }
@@ -130,44 +107,9 @@ export async function getClientPortalEventByToken(
 
   return mapEventToClientPortalEvent(
     event,
-    checklistResult.data ?? [],
     vendorResult.data ?? [],
     uploadResult.data ?? [],
   );
-}
-
-export async function completeClientChecklistItemForToken({
-  itemId,
-  token,
-}: {
-  itemId: string;
-  token: string;
-}): Promise<void> {
-  const event = await getLaunchedPortalEventByToken(token);
-
-  if (!event) {
-    throw new Error("Unable to update checklist item: portal link is not active");
-  }
-
-  const update = buildClientChecklistCompletionUpdate({ itemId });
-  const supabase = createServiceRoleSupabaseClient();
-  const { data, error } = await supabase
-    .from("event_checklist_items")
-    .update(update.values as never)
-    .eq("id", update.itemId)
-    .eq("event_id", event.id)
-    .eq("client_visible", true)
-    .eq("client_completable", true)
-    .select("id")
-    .maybeSingle();
-
-  if (error) {
-    throw new Error(`Unable to update checklist item: ${error.message}`);
-  }
-
-  if (!data) {
-    throw new Error("Unable to update checklist item: item is not client-completable");
-  }
 }
 
 // Client "Mark ready for coordinator review" on an FAQ checklist section. Only
@@ -365,19 +307,10 @@ export async function getLaunchedPortalEventByToken(token: string): Promise<Even
 
 function mapEventToClientPortalEvent(
   event: EventRow,
-  checklistItems: Pick<
-    ChecklistRow,
-    | "id"
-    | "title"
-    | "description"
-    | "required"
-    | "client_visible"
-    | "client_completable"
-    | "status"
-    | "due_date_override"
-    | "sort_order"
+  vendors: Pick<
+    VendorRow,
+    "id" | "vendor_type" | "company_name" | "contact_name"
   >[],
-  vendors: Pick<VendorRow, "id" | "vendor_type" | "company_name" | "contact_name">[],
   uploads: Pick<UploadRow, "id" | "file_name" | "status" | "uploaded_at">[],
 ): ClientPortalEvent {
   const snapshot = parseGhlSnapshot(event.ghl_snapshot);
@@ -411,7 +344,6 @@ function mapEventToClientPortalEvent(
     facilitatorSameAsContact: snapshot.facilitator?.sameAsContact === true,
     hiddenPortalCards: normalizeHiddenPortalCards(event.portal_hidden_cards),
     mealPlan: normalizeMealPlan(event.meal_plan),
-    checklistItems: buildClientChecklistDisplayItems(checklistItems),
     vendors: vendors.map((vendor) => ({
       id: vendor.id,
       vendorType: vendor.vendor_type,

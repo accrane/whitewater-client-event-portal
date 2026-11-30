@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import {
-  completeClientChecklistItemForToken,
   markClientChecklistSectionReadyForToken,
   submitClientFacilitatorForToken,
   submitClientVendorForToken,
@@ -24,24 +23,6 @@ export async function markChecklistSectionReadyAction(formData: FormData) {
   }
 
   await markClientChecklistSectionReadyForToken({ sectionId, token });
-
-  revalidatePath(`/e/${token}`);
-  redirect(`/e/${encodeURIComponent(token)}?checklist=received`);
-}
-
-export async function completeChecklistItemAction(formData: FormData) {
-  const token = String(formData.get("token") || "").trim();
-  const itemId = String(formData.get("itemId") || "").trim();
-
-  if (!token) {
-    throw new Error("Unable to update checklist item: missing portal token");
-  }
-
-  if (!itemId) {
-    throw new Error("Unable to update checklist item: missing checklist item ID");
-  }
-
-  await completeClientChecklistItemForToken({ itemId, token });
 
   revalidatePath(`/e/${token}`);
   redirect(`/e/${encodeURIComponent(token)}?checklist=received`);

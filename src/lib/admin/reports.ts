@@ -10,7 +10,8 @@ import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 
 type EventRow = Database["public"]["Tables"]["events"]["Row"];
-type ChecklistRow = Database["public"]["Tables"]["event_checklist_items"]["Row"];
+type ChecklistSectionRow =
+  Database["public"]["Tables"]["event_checklist_sections"]["Row"];
 type ReservationRow = Database["public"]["Tables"]["reservations"]["Row"];
 type RoomRow = Database["public"]["Tables"]["rooms"]["Row"];
 
@@ -97,7 +98,7 @@ export async function getAdminReportData(
           "id, status, launched_at, first_viewed_at, view_count, ghl_snapshot",
         )
         .limit(2000),
-      supabase.from("event_checklist_items").select("event_id, status"),
+      supabase.from("event_checklist_sections").select("event_id, status"),
       supabase
         .from("reservations")
         .select("room_id, status, start_datetime")
@@ -110,7 +111,7 @@ export async function getAdminReportData(
   }
   if (checklistResult.error) {
     throw new Error(
-      `Unable to load report checklist items: ${checklistResult.error.message}`,
+      `Unable to load report checklist sections: ${checklistResult.error.message}`,
     );
   }
   if (reservationsResult.error) {
@@ -138,12 +139,12 @@ export async function getAdminReportData(
   const totalValue = sum(withValue.map((event) => event.value ?? 0));
   const totalGuests = sum(withGuests.map((event) => event.numberOfGuests ?? 0));
 
-  const checklistRows = (
-    (checklistResult.data ?? []) as Pick<ChecklistRow, "event_id" | "status">[]
+  const checklistSections = (
+    (checklistResult.data ?? []) as Pick<
+      ChecklistSectionRow,
+      "event_id" | "status"
+    >[]
   ).filter((row) => eventIds.has(row.event_id));
-  const checklistCounted = checklistRows.filter(
-    (row) => row.status !== "not_applicable",
-  );
 
   const roomNames = new Map(
     ((roomsResult.data ?? []) as Pick<RoomRow, "id" | "name">[]).map((room) => [
@@ -196,10 +197,10 @@ export async function getAdminReportData(
       launchedCount: launched.length,
       viewedCount: viewed.length,
       totalViews: sum(events.map((event) => event.viewCount)),
-      checklistCompleted: checklistCounted.filter(
-        (row) => row.status === "completed",
+      checklistCompleted: checklistSections.filter(
+        (row) => row.status === "complete",
       ).length,
-      checklistTotal: checklistCounted.length,
+      checklistTotal: checklistSections.length,
     },
     undatedCount,
   };

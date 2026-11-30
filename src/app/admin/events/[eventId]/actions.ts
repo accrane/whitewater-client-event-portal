@@ -4,10 +4,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import {
-  applyChecklistTemplateToEvent,
-  updateEventChecklistItem,
-} from "@/lib/admin/checklist-templates";
-import {
   deleteAdminEvent,
   markEventFacilitatorConfirmed,
   markEventUploadReviewed,
@@ -262,66 +258,6 @@ export async function deleteEventAction(formData: FormData) {
   revalidatePath("/admin/calendar");
 
   redirect("/admin/events?deleted=1");
-}
-
-export async function applyChecklistTemplateAction(formData: FormData) {
-  const eventId = String(formData.get("eventId") || "").trim();
-  const templateId = String(formData.get("templateId") || "").trim();
-
-  if (!eventId) {
-    throw new Error("Unable to apply checklist template: missing event ID");
-  }
-
-  if (!templateId) {
-    throw new Error("Unable to apply checklist template: missing template ID");
-  }
-
-  await requireStaffUser();
-
-  await applyChecklistTemplateToEvent({ eventId, templateId });
-
-  revalidatePath("/admin");
-  revalidatePath("/admin/events");
-  revalidatePath(`/admin/events/${eventId}`);
-
-  redirect(`/admin/events/${eventId}?checklist=applied`);
-}
-
-export async function updateChecklistItemAction(formData: FormData) {
-  const eventId = String(formData.get("eventId") || "").trim();
-  const itemId = String(formData.get("itemId") || "").trim();
-  const title = String(formData.get("title") || "").trim();
-  const descriptionValue = formData.get("description");
-  const description =
-    typeof descriptionValue === "string" ? descriptionValue : null;
-  const status = String(formData.get("status") || "").trim();
-
-  if (!eventId) {
-    throw new Error("Unable to update checklist item: missing event ID");
-  }
-
-  if (!itemId) {
-    throw new Error("Unable to update checklist item: missing checklist item ID");
-  }
-
-  const { user } = await requireStaffUser();
-
-  await updateEventChecklistItem({
-    clientVisible: formData.get("clientVisible") === "on",
-    completedBy: user.email ?? null,
-    description,
-    eventId,
-    itemId,
-    required: formData.get("required") === "on",
-    status,
-    title,
-  });
-
-  revalidatePath("/admin");
-  revalidatePath("/admin/events");
-  revalidatePath(`/admin/events/${eventId}`);
-
-  redirect(`/admin/events/${eventId}?checklist=updated`);
 }
 
 export type ChangeEventDatesFormInput = {

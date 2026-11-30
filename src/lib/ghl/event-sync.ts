@@ -1,4 +1,3 @@
-import { recomputeChecklistDueDates } from "@/lib/admin/checklist-templates";
 import { shiftedEventEnd, toIsoDate } from "@/lib/dates/event-dates";
 import { fetchGhlContact } from "@/lib/ghl/contacts";
 import {
@@ -114,9 +113,9 @@ export async function syncEventFromGhl(eventId: string): Promise<void> {
       ? (existingSnapshot.links as Record<string, Json>)
       : {};
 
-  // A date changed in GHL itself: a multi-day event keeps its length, and
-  // checklist due dates follow below. The event's rooms stay put; the event
-  // page flags any that no longer sit on the event's days.
+  // A date changed in GHL itself: a multi-day event keeps its length. The
+  // event's rooms stay put; the event page flags any that no longer sit on
+  // the event's days.
   const previousDate = toIsoDate(
     typeof existingSnapshot.eventDate === "string"
       ? existingSnapshot.eventDate
@@ -200,14 +199,6 @@ export async function syncEventFromGhl(eventId: string): Promise<void> {
   if (updateError) {
     console.error("Failed storing synced GHL snapshot", updateError.message);
     return;
-  }
-
-  if (dateChanged) {
-    try {
-      await recomputeChecklistDueDates(eventId, eventDate);
-    } catch (dueDateError) {
-      console.error("Failed moving checklist due dates", dueDateError);
-    }
   }
 
   // The first fill of an empty date isn't news; a moved date is.

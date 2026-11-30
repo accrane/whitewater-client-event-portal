@@ -13,9 +13,10 @@ export type AdminDashboardMetrics = {
   checklistReviewCount: number;
 };
 
-// The event tiles (draft, launched, upcoming) are portal-wide for managers
-// and scoped to the coordinator's own events when one is given; the
-// integration and checklist counts are always portal-wide.
+// The event tiles (draft, launched, upcoming) and the checklist review
+// count (sections a client marked ready for review) are portal-wide for
+// managers and scoped to the coordinator's own events when one is given;
+// the integration count is always portal-wide.
 export async function getAdminDashboardMetrics(
   coordinator: CurrentCoordinator | null = null,
 ): Promise<AdminDashboardMetrics> {
@@ -23,6 +24,16 @@ export async function getAdminDashboardMetrics(
   const scope = coordinator ? coordinatorScopeFilter(coordinator) : null;
   let launchedEvents = supabase.from("events").select("ghl_snapshot").eq("status", "launched");
   if (scope) launchedEvents = launchedEvents.or(scope);
+  // The inner join to events is only there so the coordinator scope (a
+  // filter over the event's snapshot) can apply to the sections.
+  let sectionsToReview = supabase
+    .from("event_checklist_sections")
+    .select("id, events!inner(id)", { count: "exact", head: true })
+    .eq("status", "ready_for_review");
+  if (scope)
+    sectionsToReview = sectionsToReview.or(scope, {
+      referencedTable: "events",
+    });
 
   const [
     draftResult,
@@ -38,10 +49,7 @@ export async function getAdminDashboardMetrics(
       .select("id", { count: "exact", head: true })
       .in("status", ["warning", "error"]),
     launchedEvents,
-    supabase
-      .from("event_checklist_items")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "needs_review"),
+    sectionsToReview,
   ]);
 
   if (draftResult.error) {
@@ -70,7 +78,7 @@ export async function getAdminDashboardMetrics(
 
   if (checklistReviewResult.error) {
     throw new Error(
-      `Unable to count checklist review items: ${checklistReviewResult.error.message}`,
+      `Unable to count checklist sections to review: ${checklistReviewResult.error.message}`,
     );
   }
 

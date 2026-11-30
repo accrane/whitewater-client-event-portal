@@ -25,7 +25,8 @@ import {
 import type { Database, Json } from "@/types/database";
 
 type EventRow = Database["public"]["Tables"]["events"]["Row"];
-type EventChecklistItemRow = Database["public"]["Tables"]["event_checklist_items"]["Row"];
+type ChecklistSectionRow =
+  Database["public"]["Tables"]["event_checklist_sections"]["Row"];
 type VendorRow = Database["public"]["Tables"]["vendors"]["Row"];
 type UploadRow = Database["public"]["Tables"]["uploads"]["Row"];
 
@@ -150,19 +151,23 @@ function chunk<T>(values: T[]): T[][] {
   return chunks;
 }
 
-// List rows plus their needs-review counts, read for just these events.
-async function toListItems(rows: EventListRow[]): Promise<AdminEventListItem[]> {
+// List rows plus their needs-review counts (checklist sections the client
+// marked ready for review, client-submitted vendors), read for just these
+// events.
+async function toListItems(
+  rows: EventListRow[],
+): Promise<AdminEventListItem[]> {
   if (rows.length === 0) return [];
 
   const supabase = createServiceRoleSupabaseClient();
   const idChunks = chunk(rows.map((row) => row.id));
-  const [itemResults, vendorResults] = await Promise.all([
+  const [sectionResults, vendorResults] = await Promise.all([
     Promise.all(
       idChunks.map((ids) =>
         supabase
-          .from("event_checklist_items")
+          .from("event_checklist_sections")
           .select("event_id, status")
-          .eq("status", "needs_review")
+          .eq("status", "ready_for_review")
           .in("event_id", ids),
       ),
     ),
@@ -173,14 +178,14 @@ async function toListItems(rows: EventListRow[]): Promise<AdminEventListItem[]> 
     ),
   ]);
 
-  const reviewItems: Pick<EventChecklistItemRow, "event_id" | "status">[] = [];
-  for (const result of itemResults) {
+  const reviewSections: Pick<ChecklistSectionRow, "event_id" | "status">[] = [];
+  for (const result of sectionResults) {
     if (result.error) {
       throw new Error(
         `Unable to load checklist review counts: ${result.error.message}`,
       );
     }
-    reviewItems.push(...((result.data ?? []) as typeof reviewItems));
+    reviewSections.push(...((result.data ?? []) as typeof reviewSections));
   }
 
   const vendors: Pick<VendorRow, "event_id" | "metadata">[] = [];
@@ -191,7 +196,7 @@ async function toListItems(rows: EventListRow[]): Promise<AdminEventListItem[]> 
     vendors.push(...((result.data ?? []) as typeof vendors));
   }
 
-  const reviewCounts = buildChecklistReviewCountsByEvent(reviewItems);
+  const reviewCounts = buildChecklistReviewCountsByEvent(reviewSections);
   const vendorReviewCounts = buildVendorReviewCountsByEvent(vendors);
 
   return rows.map((row) =>

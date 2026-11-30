@@ -404,7 +404,7 @@ function PortalEngagement({
         hint={
           checklistPct === null
             ? undefined
-            : `${engagement.checklistCompleted} of ${engagement.checklistTotal} items`
+            : `${engagement.checklistCompleted} of ${engagement.checklistTotal} sections`
         }
         label="Checklist completion"
         value={checklistPct === null ? "—" : `${checklistPct}%`}

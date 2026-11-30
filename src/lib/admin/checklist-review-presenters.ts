@@ -1,58 +1,26 @@
 import type { Database } from "@/types/database";
 
-type ChecklistItemStatus = Database["public"]["Enums"]["checklist_item_status"];
+type ChecklistSectionStatus =
+  Database["public"]["Enums"]["checklist_section_status"];
 
-type ChecklistReviewSource = {
-  status: ChecklistItemStatus;
-};
-
-type ChecklistReviewEventSource = ChecklistReviewSource & {
+type ChecklistReviewEventSource = {
   event_id: string;
+  status: ChecklistSectionStatus;
 };
 
-export type ChecklistReviewSummary = {
-  totalCount: number;
-  needsReviewCount: number;
-  label: string;
-  hasItemsNeedingReview: boolean;
-};
-
-export function buildChecklistReviewSummary(
-  items: ChecklistReviewSource[],
-): ChecklistReviewSummary {
-  const needsReviewCount = items.filter(
-    (item) => item.status === "needs_review",
-  ).length;
-
-  return {
-    totalCount: items.length,
-    needsReviewCount,
-    label:
-      needsReviewCount > 0
-        ? `${needsReviewCount} item${needsReviewCount === 1 ? "" : "s"} need coordinator review`
-        : "No checklist items need coordinator review",
-    hasItemsNeedingReview: needsReviewCount > 0,
-  };
-}
-
+// Checklist sections the client marked ready for review, counted per event.
 export function buildChecklistReviewCountsByEvent(
-  items: ChecklistReviewEventSource[],
+  sections: ChecklistReviewEventSource[],
 ): Map<string, number> {
   const counts = new Map<string, number>();
 
-  for (const item of items) {
-    if (item.status !== "needs_review") {
+  for (const section of sections) {
+    if (section.status !== "ready_for_review") {
       continue;
     }
 
-    counts.set(item.event_id, (counts.get(item.event_id) ?? 0) + 1);
+    counts.set(section.event_id, (counts.get(section.event_id) ?? 0) + 1);
   }
 
   return counts;
-}
-
-export function getChecklistReviewClassName(status: ChecklistItemStatus): string {
-  return status === "needs_review"
-    ? "grid gap-4 rounded-2xl border border-amber-300 bg-amber-50 p-4"
-    : "grid gap-4 rounded-2xl border border-slate-200 bg-white p-4";
 }

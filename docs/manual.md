@@ -344,7 +344,6 @@ it's marked under Room bookings for you to move by hand.
   If GHL won't take it, nothing changes and the window says why. Try again
   in a minute. (The last day of a multi-day event is kept in the portal only;
   GHL has one date.)
-- Checklist due dates move with the event.
 - The client's portal, the dashboard, and the events list show the new
   dates. A multi-day event shows its whole span (October 16–18, 2026), and
   stays under **Today's events** on the dashboard every day it runs
@@ -508,7 +507,7 @@ launch action at the bottom of the event page and tick the confirmation.
 
 **The client** opens their link (no login) and can:
 - see the event summary, arrival details, and their coordinator's contact info;
-- complete checklist items;
+- read each checklist section and mark it **ready for review**;
 - upload files (insurance, logos, rosters — stored privately);
 - submit vendors;
 - submit or update their **event facilitator's** contact info;
@@ -528,9 +527,11 @@ launch action at the bottom of the event page and tick the confirmation.
 A card the coordinator has hidden under **Client Card** on the event page
 (Step 4) is left off the client's page.
 
-**Automatically:** client submissions (checklist completions, uploads,
-vendors, facilitator details) are flagged **needs review** and surface on
-the dashboard's work queue and the event page. Portal views are counted.
+**Automatically:** client submissions (uploads, vendors, facilitator
+details) are flagged **needs review** and surface on the dashboard's work
+queue and the event page. A checklist section the client marks ready shows
+as a **checklist** count beside the event on the Events list and in the
+checklist box on the event page. Portal views are counted.
 
 ### Step 7 — Review and event day
 
@@ -562,7 +563,7 @@ contact and opportunity are otherwise untouched.
 | Screen | What it's for |
 | --- | --- |
 | **Dashboard** | Managers see the whole portal; a coordinator's dashboard is their own events only — the tiles count their events, every list below shows only their events, and there is no coordinator filter (nor the Integration review tile, which managers act on from the logs). Metric tiles, then a filter row (the same coordinator, group size, event date, and group type filters as Opportunities, plus **My events** to see only your own; managers only for the coordinator part), then: **Vendor submissions** awaiting approval; **Upcoming events** split into today (including multi-day events already under way, shown as Day 2 of 3) and the next seven days; **Contracts** with recently signed ones and a red **Needs attention** list — launched events within three weeks with no signed contract and, inside two weeks, signed-but-unpaid ones (shown as **Signed, check pending** when every unpaid contract is marked Paying by check), with an **All upcoming** switch that lists every launched event still missing a signed contract however far out; **Paused follow-ups** older than 14 days. The filters narrow every list; the metric tiles stay portal-wide for managers. |
-| **Events** | Portal events, newest first, 50 to a page. Managers see every event; a coordinator sees only events where they are the coordinator (an event is theirs once they are picked as its Event Coordinator — when reserving rooms, at phone intake, or by reassigning on the event page). An event with no coordinator yet isn't on any coordinator's list. Pages are 50 to a page with Previous/Next at the bottom. Status filters (Draft, Launched, Past) show how many events each holds, and the search box finds an event by name, type, or coordinator across every page. Open one to work it. |
+| **Events** | Portal events, newest first, 50 to a page. Managers see every event; a coordinator sees only events where they are the coordinator (an event is theirs once they are picked as its Event Coordinator — when reserving rooms, at phone intake, or by reassigning on the event page). An event with no coordinator yet isn't on any coordinator's list. Pages are 50 to a page with Previous/Next at the bottom. Status filters (Draft, Launched, Past) show how many events each holds, and the search box finds an event by name, type, or coordinator across every page. Open one to work it. An event with checklist sections the client has marked ready for review shows a **checklist** count, and one with vendors waiting shows a **vendor** count. |
 | **New inquiry** | Phone intake form (creates the GHL contact and opportunity, then the draft event; Expedited opens the room-hold window) and the backfill list of GHL opportunities without a portal event. |
 | **Event page** | Summary (with the contracts list), coordinator, primary contact with the conversations, notes, and tasks buttons and the follow-ups pause switch, facilitator, room bookings, launch, review queues. |
 | **— Contracts** | PandaDoc contracts for the event: create, edit unsigned ones, history with status and totals, signed PDF, refresh status. |
