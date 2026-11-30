@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Icon } from "@/components/ui/icon";
+import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 
 // A small note icon beside a rejected contract's badge. Click it for the
 // manager's rejection notes from PandaDoc (who, when, what), in a popover
@@ -13,6 +14,7 @@ function formatWhen(iso: string | null): string | null {
   const value = new Date(iso);
   if (Number.isNaN(value.getTime())) return null;
   return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(value);

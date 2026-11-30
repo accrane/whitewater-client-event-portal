@@ -15,6 +15,7 @@ import {
   setUserPasswordAction,
   setUserRoleAction,
 } from "./actions";
+import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 
 type AdminUsersPageProps = {
   searchParams: Promise<{ notice?: string; error?: string }>;
@@ -251,6 +252,7 @@ function UserCard({
 
 function formatDateTime(date: string): string {
   return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(date));

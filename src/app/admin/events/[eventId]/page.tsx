@@ -65,6 +65,7 @@ import {
   normalizeEventEnd,
   toIsoDate,
   venueDay,
+  VENUE_TIME_ZONE,
 } from "@/lib/dates/event-dates";
 import { canAssignCoordinators } from "@/lib/admin/roles";
 import { requireStaffUser } from "@/lib/admin/session";
@@ -1717,6 +1718,7 @@ function formatNullableDateTime(date: string | null): string {
   }
 
   return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(date));

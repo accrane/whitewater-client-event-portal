@@ -6,6 +6,7 @@ import { useContactBadges } from "@/components/admin/contact-badges";
 import { SlideOver, SlideOverCloseButton } from "@/components/admin/slide-over";
 import { buttonClasses } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 
 // Tasks button + slide-in drawer for the primary contact's GHL tasks. Reads
 // live from GHL, creates tasks, and checks them off exactly like GHL's own
@@ -27,6 +28,7 @@ type GhlUserOption = { id: string; name: string };
 function formatDueDate(iso: string | null): string {
   if (!iso) return "No due date";
   return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(iso));

@@ -1,16 +1,20 @@
 import {
-  addDays,
   eachDayOfInterval,
   endOfMonth,
   endOfWeek,
   format,
-  isSameDay,
   isSameMonth,
   startOfMonth,
   startOfWeek,
 } from "date-fns";
 
 import type { UpcomingAssignment } from "@/lib/admin/room-calendar";
+import {
+  addDays,
+  formatVenueTime,
+  formatVenueTimeRange,
+  venueDay,
+} from "@/lib/dates/event-dates";
 
 import { EventDayChip, type EventDaySummary } from "./event-day-chip";
 
@@ -22,6 +26,10 @@ import { EventDayChip, type EventDaySummary } from "./event-day-chip";
 // one chip per event, not per room; the rooms are listed in the chip's
 // pop-up. A chip is faded/dashed only when every room is still held, the
 // same treatment the column cards use.
+//
+// Days and times are the venue's (Charlotte), never the server's clock: the
+// page renders on Vercel, where the clock is UTC, and formatting there would
+// put every event five hours late (and evening events on the next day).
 
 export type CoordinatorSwatch = {
   name: string;
@@ -43,12 +51,19 @@ export function monthGridRange(month: Date): { start: Date; end: Date } {
   };
 }
 
+// Today at the venue, as a calendar date (local midnight), so "this month"
+// and the Today button don't jump ahead after 7 PM Eastern on a UTC server.
+export function venueToday(): Date {
+  const [year, month, day] = venueDay(new Date()).split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
 export function parseMonthParam(value: string | undefined): Date {
   const match = value?.match(/^(\d{4})-(\d{2})$/);
-  if (!match) return startOfMonth(new Date());
+  if (!match) return startOfMonth(venueToday());
   const year = Number(match[1]);
   const monthIndex = Number(match[2]) - 1;
-  if (monthIndex < 0 || monthIndex > 11) return startOfMonth(new Date());
+  if (monthIndex < 0 || monthIndex > 11) return startOfMonth(venueToday());
   return new Date(year, monthIndex, 1);
 }
 
@@ -67,20 +82,23 @@ export function CoordinatorMonthCalendar({
 }) {
   const { start, end } = monthGridRange(month);
   const days = eachDayOfInterval({ start, end });
-  const today = new Date();
+  const gridFirst = format(start, "yyyy-MM-dd");
+  const gridLast = format(end, "yyyy-MM-dd");
+  const today = venueDay(new Date());
 
-  // An event that spans midnight appears on every day it covers.
+  // An event that spans midnight appears on every day it covers. One that
+  // ends exactly at midnight doesn't reach the next day.
   const byDay = new Map<string, UpcomingAssignment[]>();
   for (const assignment of assignments) {
-    const first = new Date(assignment.start_datetime);
-    const last = new Date(assignment.end_datetime);
+    const first = venueDay(assignment.start_datetime);
+    const endMs = new Date(assignment.end_datetime).getTime();
+    const lastCovered = venueDay(endMs - 1);
+    const last = lastCovered < first ? first : lastCovered;
     for (
-      let day = first;
-      day <= last && day <= end;
-      day = addDays(startOfDay(day), 1)
+      let key = first < gridFirst ? gridFirst : first;
+      key <= last && key <= gridLast;
+      key = addDays(key, 1)
     ) {
-      if (day < start) continue;
-      const key = format(day, "yyyy-MM-dd");
       const bucket = byDay.get(key);
       if (bucket) bucket.push(assignment);
       else byDay.set(key, [assignment]);
@@ -109,7 +127,7 @@ export function CoordinatorMonthCalendar({
             const items = byDay.get(key) ?? [];
             const events = groupByEvent(items, day, colorByCoordinator, coordinatorNameOf);
             const inMonth = isSameMonth(day, month);
-            const isToday = isSameDay(day, today);
+            const isToday = key === today;
             const lastColumn = index % 7 === 6;
             const lastRow = index >= days.length - 7;
 
@@ -150,10 +168,6 @@ export function CoordinatorMonthCalendar({
       </div>
     </div>
   );
-}
-
-function startOfDay(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
 // Reservations for one day, collapsed to one summary per event. Linked
@@ -199,11 +213,12 @@ function groupByEvent(
     const earliest = rows.reduce((min, row) =>
       row.start_datetime < min.start_datetime ? row : min,
     );
-    const startsToday = isSameDay(new Date(earliest.start_datetime), day);
+    const startsToday =
+      venueDay(earliest.start_datetime) === format(day, "yyyy-MM-dd");
     return {
       ...summary,
       timeLabel: startsToday
-        ? format(new Date(earliest.start_datetime), "h:mm a")
+        ? formatVenueTime(earliest.start_datetime)
         : "cont.",
       allHeld: rows.every((row) => row.status === "held"),
       rooms: rows
@@ -211,10 +226,7 @@ function groupByEvent(
           id: row.id,
           roomName: row.rooms?.name ?? "No room",
           roomColor: row.rooms?.color ?? "#64748b",
-          timeRange: `${format(new Date(row.start_datetime), "h:mm a")} – ${format(
-            new Date(row.end_datetime),
-            "h:mm a",
-          )}`,
+          timeRange: formatVenueTimeRange(row.start_datetime, row.end_datetime),
           status: row.status,
         }))
         .sort((a, b) => a.roomName.localeCompare(b.roomName)),

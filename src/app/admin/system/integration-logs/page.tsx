@@ -6,6 +6,7 @@ import { SystemNav } from "@/components/admin/system-nav";
 import { EmptyState } from "@/components/ui/empty-state";
 import { listAdminIntegrationLogs } from "@/lib/admin/integration-logs";
 import { requireAdminUser } from "@/lib/admin/users";
+import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 
 const directionLabels = {
   GHL_TO_PORTAL: "GHL → Portal",
@@ -155,6 +156,7 @@ function LogMeta({ label, value }: LogMetaProps) {
 
 function formatDateTime(date: string): string {
   return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(date));

@@ -8,6 +8,7 @@ import {
   eventDayOptions,
   formatDayLabel,
   toIsoDate,
+  VENUE_TIME_ZONE,
 } from "@/lib/dates/event-dates";
 
 // Add/remove room bookings from the admin event detail page. Both actions go
@@ -45,9 +46,10 @@ const inputClass =
   "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800";
 
 function formatTime(iso: string): string {
-  return new Intl.DateTimeFormat("en-US", { timeStyle: "short" }).format(
-    new Date(iso),
-  );
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
+    timeStyle: "short",
+  }).format(new Date(iso));
 }
 
 // Also used by the event dates dialog for the rooms it adds.

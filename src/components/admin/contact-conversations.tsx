@@ -14,6 +14,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { findUnfilledMergeTags } from "@/lib/ghl/snippet-merge-tags";
 import { splitMessageLinks } from "@/lib/ghl/message-links";
+import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 
 // Speech-bubble button + slide-in drawer showing the primary contact's GHL
 // conversation history for this event, with a reply box that sends through
@@ -107,6 +108,7 @@ function channelOfMessageType(messageType: string): "Email" | "SMS" | null {
 function formatMessageDate(iso: string | null): string {
   if (!iso) return "";
   return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(iso));

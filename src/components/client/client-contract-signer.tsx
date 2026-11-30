@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import type { ClientContract } from "@/lib/contracts/shared";
+import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 
 // Client-portal contracts card body: each contract with its status, the
 // items it covers, and — while PandaDoc is waiting on the client — a
@@ -66,9 +67,10 @@ const statusCopy: Record<
 
 function formatDate(iso: string | null): string {
   if (!iso) return "";
-  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(
-    new Date(iso),
-  );
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
+    dateStyle: "medium",
+  }).format(new Date(iso));
 }
 
 export function ClientContractSigner({

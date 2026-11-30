@@ -6,6 +6,7 @@ import { useContactBadges } from "@/components/admin/contact-badges";
 import { SlideOver, SlideOverCloseButton } from "@/components/admin/slide-over";
 import { buttonClasses } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 
 // Notepad button + slide-in drawer for the primary contact's GHL notes.
 // Notes are read live from GHL and new ones write straight back, so the
@@ -23,6 +24,7 @@ type ContactNote = {
 function formatNoteDate(iso: string | null): string {
   if (!iso) return "";
   return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(iso));

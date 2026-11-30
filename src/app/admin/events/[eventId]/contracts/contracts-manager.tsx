@@ -33,6 +33,7 @@ import {
   updateContractAction,
 } from "./actions";
 import { ContractItemsEditor, type CatalogState } from "./contract-items-editor";
+import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 
 // Contracts tab body: the event's contract history (newest first) and the
 // contract form — name, template, terms, the items (from the PandaDoc
@@ -81,6 +82,7 @@ const currency = new Intl.NumberFormat("en-US", {
 function formatDateTime(iso: string | null): string {
   if (!iso) return "—";
   return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(iso));

@@ -17,6 +17,11 @@ import {
 import { assignmentsVisibleTo } from "@/lib/admin/event-filters";
 import { listGhlCoordinatorUsers, listGhlUsers } from "@/lib/ghl/location-data";
 import { requireStaffUser } from "@/lib/admin/session";
+import {
+  formatDayLabelWithYear,
+  formatVenueTime,
+  venueDay,
+} from "@/lib/dates/event-dates";
 
 // Events Calendar (the route keeps its original /admin/assignments address):
 // every coordinator's reservations, or one coordinator's, by the top bar's
@@ -28,6 +33,7 @@ import {
   parseMonthParam,
   CoordinatorMonthCalendar,
   UNASSIGNED_COLOR,
+  venueToday,
 } from "./coordinator-calendar";
 
 const UNASSIGNED = "Unassigned";
@@ -107,7 +113,6 @@ function CheckIcon() {
 function AssignmentCard({ assignment }: { assignment: UpcomingAssignment }) {
   const isHeld = assignment.status === "held";
   const roomColor = assignment.rooms?.color ?? "#64748b";
-  const start = new Date(assignment.start_datetime);
   return (
     <div
       className="relative rounded-xl px-3 py-2.5"
@@ -130,7 +135,8 @@ function AssignmentCard({ assignment }: { assignment: UpcomingAssignment }) {
         {assignment.title}
       </p>
       <p className="mt-0.5 text-xs text-white/90">
-        {format(start, "EEE, MMM d, yyyy")} · {format(start, "h:mm a")}
+        {formatDayLabelWithYear(venueDay(assignment.start_datetime))} ·{" "}
+        {formatVenueTime(assignment.start_datetime)}
       </p>
       <p className="text-xs font-medium text-white/80">
         {assignment.rooms?.name ?? "No room"}
@@ -318,7 +324,7 @@ async function CalendarView({
 
   const hrefFor = (nextMonth: Date, nextSelected: Set<string>) => {
     const query = new URLSearchParams();
-    if (!isSameMonth(nextMonth, new Date())) {
+    if (!isSameMonth(nextMonth, venueToday())) {
       query.set("month", format(nextMonth, "yyyy-MM"));
     }
     if (nextSelected.size > 0) {
@@ -355,10 +361,10 @@ async function CalendarView({
           <h2 className="ml-1 text-base font-semibold text-slate-950">
             {format(month, "MMMM yyyy")}
           </h2>
-          {!isSameMonth(month, new Date()) ? (
+          {!isSameMonth(month, venueToday()) ? (
             <Link
               className="text-xs font-semibold text-slate-500 underline-offset-2 hover:text-slate-950 hover:underline"
-              href={hrefFor(new Date(), selected)}
+              href={hrefFor(venueToday(), selected)}
             >
               Today
             </Link>

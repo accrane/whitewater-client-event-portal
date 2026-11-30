@@ -45,6 +45,7 @@ import { daysUntil } from "@/lib/dates";
 import {
   eventDayList,
   formatEventDates,
+  VENUE_TIME_ZONE,
 } from "@/lib/dates/event-dates";
 import { requireStaffUser } from "@/lib/admin/session";
 
@@ -57,6 +58,7 @@ const currency = new Intl.NumberFormat("en-US", {
 
 function formatShortDate(iso: string): string {
   return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
     month: "short",
     day: "numeric",
   }).format(new Date(iso));

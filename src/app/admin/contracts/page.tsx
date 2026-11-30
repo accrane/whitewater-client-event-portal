@@ -36,7 +36,7 @@ import {
   type ContractSortKey,
 } from "@/lib/admin/event-filters";
 import { getUserRole } from "@/lib/admin/users";
-import { formatEventDates } from "@/lib/dates/event-dates";
+import { formatEventDates, VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 import { pandaDocDocumentUrl } from "@/lib/pandadoc/documents";
 import { requireStaffUser } from "@/lib/admin/session";
 
@@ -71,6 +71,7 @@ function shortDate(iso: string | null): string | null {
   const value = new Date(iso);
   if (Number.isNaN(value.getTime())) return null;
   return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
     month: "short",
     day: "numeric",
   }).format(value);

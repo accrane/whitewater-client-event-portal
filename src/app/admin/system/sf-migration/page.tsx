@@ -21,6 +21,7 @@ import {
   pullContactsAction,
   restoreContactAction,
 } from "./actions";
+import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 
 const statusLabels: Record<SfPushStatus, string> = {
   staged: "Staged",
@@ -449,13 +450,15 @@ function Pagination({
 }
 
 function formatDate(date: string): string {
-  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(
-    new Date(date),
-  );
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
+    dateStyle: "medium",
+  }).format(new Date(date));
 }
 
 function formatDateTime(date: string): string {
   return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(date));

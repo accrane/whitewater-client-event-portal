@@ -8,7 +8,7 @@ import { ClientSectionCard } from "@/components/client/client-section-card";
 import { getEventChecklistSections } from "@/lib/admin/checklist-sections";
 import { listClientContracts } from "@/lib/admin/contracts";
 import type { EventChecklistSection } from "@/lib/checklist";
-import { formatEventDates } from "@/lib/dates/event-dates";
+import { formatEventDates, VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 import { getClientPortalEventByToken } from "@/lib/client/portal";
 import { formatMealTime, sortMealsByTime } from "@/lib/meal-plan";
 import { buildMergeTagContext, resolveMergeTags } from "@/lib/merge-tags";
@@ -655,6 +655,7 @@ function formatNullableDateTime(date: string | null): string {
   }
 
   return new Intl.DateTimeFormat("en-US", {
+    timeZone: VENUE_TIME_ZONE,
     dateStyle: "medium",
     timeStyle: "short",
   }).format(new Date(date));

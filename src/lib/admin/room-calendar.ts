@@ -1,3 +1,4 @@
+import { addDays, venueInstant } from "@/lib/dates/event-dates";
 import { fetchDatesOfInterest } from "@/lib/ghl/location-data";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
@@ -347,7 +348,8 @@ export type UpcomingAssignment = ReservationRow & {
 
 // Reservations with their room, for the Coordinator Assignments view. Defaults
 // to upcoming (not yet ended); an explicit date range filters on the event's
-// start date instead, so past ranges can be reviewed too.
+// start date instead, so past ranges can be reviewed too. Range days are
+// venue days: midnight in Charlotte, not on the server's clock (UTC on Vercel).
 export async function listUpcomingAssignments(range?: {
   from?: string | null;
   to?: string | null;
@@ -356,18 +358,16 @@ export async function listUpcomingAssignments(range?: {
   let query = supabase.from("reservations").select("*, rooms(name, color)");
 
   if (range?.from) {
-    query = query.gte(
-      "start_datetime",
-      new Date(`${range.from}T00:00:00`).toISOString(),
-    );
+    query = query.gte("start_datetime", venueInstant(range.from, "00:00"));
   } else {
     query = query.gte("end_datetime", new Date().toISOString());
   }
 
   if (range?.to) {
-    const endOfDay = new Date(`${range.to}T00:00:00`);
-    endOfDay.setDate(endOfDay.getDate() + 1);
-    query = query.lt("start_datetime", endOfDay.toISOString());
+    query = query.lt(
+      "start_datetime",
+      venueInstant(addDays(range.to, 1), "00:00"),
+    );
   }
 
   const { data, error } = await query.order("start_datetime");
