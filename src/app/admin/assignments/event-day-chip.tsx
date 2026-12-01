@@ -125,7 +125,7 @@ function EventSummaryDialog({
             {summary.eventId ? (
               <Link
                 className={buttonClasses("primary", "sm")}
-                href={`/admin/events/${summary.eventId}`}
+                href={`/admin/events/${summary.eventId}/steps`}
               >
                 Open event
                 <ArrowIcon />

@@ -618,6 +618,26 @@ export type Database = {
         >;
         Relationships: [];
       };
+      event_step_marks: {
+        Row: {
+          event_id: string;
+          step_key: string;
+          status: "done" | "na";
+          marked_by: string | null;
+          marked_at: string;
+        };
+        Insert: {
+          event_id: string;
+          step_key: string;
+          status: "done" | "na";
+          marked_by?: string | null;
+          marked_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["event_step_marks"]["Insert"]
+        >;
+        Relationships: [];
+      };
       ghl_conversation_activity: {
         Row: {
           ghl_contact_id: string;

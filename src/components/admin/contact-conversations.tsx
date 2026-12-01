@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -76,6 +77,11 @@ type ContactConversationsButtonProps = {
   opportunityId?: string;
   // Smaller trigger for tight spots like opportunity cards.
   compact?: boolean;
+  // Text for the trigger, which then renders as a labelled button instead
+  // of the speech-bubble icon (Coordinator Steps).
+  label?: string;
+  // Look of the labelled button.
+  labelVariant?: "primary" | "secondary";
   // The client has written in since anyone last opened this (pipeline cards).
   newReply?: boolean;
   // Called once the conversation has loaded (and the server has marked the
@@ -120,13 +126,33 @@ export function ContactConversationsButton({
   eventId,
   opportunityId,
   compact = false,
+  label,
+  labelVariant = "secondary",
   newReply = false,
   onConversationLoaded,
 }: ContactConversationsButtonProps) {
   const [open, setOpen] = useState(false);
+  const router = useRouter();
+  // A labelled trigger sits on a step that a sent message can finish, so
+  // the page is re-read when the drawer closes.
+  const close = () => {
+    setOpen(false);
+    if (label) router.refresh();
+  };
 
   return (
     <>
+      {label ? (
+        <button
+          className={buttonClasses(labelVariant)}
+          disabled={!contactId}
+          onClick={() => setOpen(true)}
+          title={contactId ? undefined : "No GHL contact linked"}
+          type="button"
+        >
+          {label}
+        </button>
+      ) : (
       <Tooltip
         label={
           contactId
@@ -155,12 +181,13 @@ export function ContactConversationsButton({
           ) : null}
         </button>
       </Tooltip>
+      )}
       {open && contactId ? (
         <ConversationsDrawer
           contactId={contactId}
           contactName={contactName}
           eventId={eventId}
-          onClose={() => setOpen(false)}
+          onClose={close}
           onLoaded={onConversationLoaded}
           opportunityId={opportunityId}
         />

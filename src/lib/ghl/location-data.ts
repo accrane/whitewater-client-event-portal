@@ -73,6 +73,8 @@ export type GhlOpportunity = {
   customFields: unknown;
   pipelineId: string | null;
   pipelineStageId: string | null;
+  // "open", "won", "lost" or "abandoned".
+  status: string | null;
 };
 
 export async function fetchOpportunity(
@@ -101,6 +103,7 @@ export async function fetchOpportunity(
         customFields?: unknown;
         pipelineId?: string;
         pipelineStageId?: string;
+        status?: string;
       };
     };
     const opportunity = data.opportunity;
@@ -119,6 +122,7 @@ export async function fetchOpportunity(
       customFields: opportunity.customFields,
       pipelineId: opportunity.pipelineId ?? null,
       pipelineStageId: opportunity.pipelineStageId ?? null,
+      status: opportunity.status ?? null,
     };
   } catch (error) {
     console.error("GHL opportunity fetch failed", error);

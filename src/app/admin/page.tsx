@@ -350,7 +350,7 @@ function PausedFollowUpsSection({ pauses }: { pauses: StaleFollowUpPause[] }) {
                   className="block truncate text-sm font-medium text-slate-950 underline-offset-2 hover:underline"
                   href={
                     pause.portalEventId
-                      ? `/admin/events/${pause.portalEventId}`
+                      ? `/admin/events/${pause.portalEventId}/steps`
                       : "/admin/opportunities"
                   }
                 >
@@ -457,7 +457,7 @@ function EventRow({
     <li>
       <Link
         className="flex items-center justify-between gap-4 px-5 py-3 transition hover:bg-slate-50"
-        href={href ?? `/admin/events/${event.id}`}
+        href={href ?? `/admin/events/${event.id}/steps`}
       >
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-slate-950">

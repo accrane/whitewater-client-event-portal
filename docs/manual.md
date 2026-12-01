@@ -1,6 +1,6 @@
 # Portal Manual
 
-_Last updated: 2026-11-30._
+_Last updated: 2026-12-01._
 
 This is the working guide for the Whitewater event portal: what each screen
 is for, how an event moves from inquiry to event day, and what happens
@@ -179,7 +179,11 @@ save while any of them overlaps.
 
 ### Step 4 — Event prep in the portal
 
-**You do:** work the event from its page under **Events**:
+**You do:** work the event from its page under **Events**. Every event
+screen has the same row of tabs at the top: **Coordinator Steps** (where an
+event opens, see the Screen guide), **Event Details**, **Contracts**,
+**Checklist**, and **Schedule & Notes**. The items below are on **Event
+Details**:
 
 - **Event summary** — arrival time, meeting location, guest count, activity
   passes, parking passes, storage bins. Managers also see and edit the
@@ -501,8 +505,11 @@ sitting in another table.
 
 ### Step 5 — Portal launch
 
-**You do:** when the checklist and schedule are client-ready, use the
-launch action at the bottom of the event page and tick the confirmation.
+**You do:** launch the portal once the proposal is approved and before you
+send it to the client, so your message can tell them they'll find the
+contract in their portal. The checklist and schedule don't have to be
+finished first: the client sees those sections fill in as you build them.
+Use the launch action at the bottom of the event page and tick the confirmation.
 
 **Automatically:**
 - The portal generates the client's private portal link and records the
@@ -582,6 +589,60 @@ contact and opportunity are otherwise untouched.
 | **Events Calendar** | Month calendar of assigned events, colored by coordinator (the same colors as on Opportunities). Managers see every coordinator's events, with legend chips to filter by coordinator; a coordinator starts on the events reserved in their name, with no legend, and can switch to everyone's (with the legend) or another coordinator's with **Viewing** in the top bar. Click a chip to see every room booked that day with times and held/booked status, and an **Open event** link. The legend chips show that month's workload. A **Columns** toggle shows the original one-column-per-coordinator view with a date range (one column for a coordinator). |
 | **Opportunities** | The GHL pipeline, one stage at a time. Managers see every opportunity; a coordinator starts on the ones assigned to them in GHL (the portal assigns the opportunity and the contact together when a coordinator is picked), on both the Pipeline and Won tabs — stage counts, new-reply dots and the coordinator row count only those — and can switch to everyone's or another coordinator's with **Viewing** in the top bar. An inquiry nobody has picked up yet only shows when viewing everyone. Layout: stage tabs with counts above that stage's cards, a search box that filters by name, contact, email, phone, or coordinator, and a filter row under the tabs for **coordinator** (including Unassigned), **group size** (a guest-count minimum and/or maximum), **event date** (from/to), and **group type** (the inquiry type). Filters and search combine, the tabs switch to per-stage match counts while any are active, and the choices stay in the page address so they survive switching stages. Every coordinator has a color of their own, the same one they have on the Events Calendar. Each card has a small tab above it with the coordinator's name in their color, and the color carries on down the card's left edge; unassigned cards have a grey **Unassigned** tab. Managers can click the name on the tab (or **Unassigned**) to assign or change the coordinator: pick a name from the list and confirm. That updates the opportunity and the contact in GHL and emails the coordinator, the same as picking a coordinator when you reserve rooms. For coordinators the tab is just a label. Cards are in event-date order, soonest first (dates already passed come first; cards with no date come last). Above the cards, a row of names shows how many cards each coordinator has in that stage. Click a name to see only their cards, and the stage tabs then count their cards in every stage (click the name again to show everyone). Colors are handed out automatically: a new coordinator gets a color nobody else has, and nobody else's changes. Each card is titled with the group or event name (or the company when no group name was given) and shows the contact, company, event date, guest count, and group type. A **stage guide** explains what has happened and what to do next. Each card has an **original inquiry** button (opens everything the contact put on the website form, or a coordinator recorded by phone), the conversations, notes, and tasks buttons, the pause switch, and a **move** button (two arrows) for changing its stage; hover any of them for a label. The move button lists every other stage; pick one and confirm, and the card moves to that tab straight away. Some moves set things off, and the menu says so before you confirm: moving to **Proposal Sent** starts GHL's proposal follow-up chase (so only move it there once the client actually has the proposal), and moving to **Booked** only changes the stage (rooms are still booked by the contract's first payment). Moving to **Lost** asks for a reason — optional, but it's saved as a note on the contact in GHL so everyone can see why the deal ended. A column of status badges down the right side of each card shows what needs attention (see **Opportunities card badges** below). When a client writes in (email, text, chat), their card gets a blue **New reply** badge and a red dot on the conversations button, and the stage tab gets a red dot too, so you can see at a glance which stages have clients waiting. Opening that contact's conversations (or replying) clears it. In the conversations, links in emails and texts show as a small chip with the site's name instead of the full address. Click the chip to open the link in a new tab, or hover over it to see the whole address. The **Won** tab is the contact list for rebooking. |
 | **Manual** | This guide. Opens in a new tab from the **?** beside the theme switch. |
+
+### Coordinator Steps (the first tab on every event)
+
+Opening an event lands on **Coordinator Steps**: where the event is in the
+process and the one thing to do next. The top box shows how many steps are
+done and names the next step with a button that takes you to where you do
+it. Below it, every step is listed in six stages.
+
+| Stage | Step | Ticks itself when |
+| --- | --- | --- |
+| 1. Reach out | Coordinator assigned | The event has a coordinator |
+| | Welcome sent to the client | Someone wrote to the client by hand, an **EC Welcome** snippet was sent, or the deal has moved past New Inquiry |
+| 2. Plan | Room held | A room is held or booked for the event |
+| | Event details filled in | Guest count, arrival time and meeting location are all set |
+| 3. Proposal | Proposal created | A proposal has been sent for approval |
+| | Manager approved the proposal | PandaDoc shows it approved |
+| | Client portal launched | The portal is launched |
+| | Proposal sent to the client | A **Proposal** snippet was sent, the deal is in Proposal Sent, or the client has opened the proposal |
+| 4. Booked | Contract signed | The client signed |
+| | First payment received | PandaDoc shows the payment, or the contract is marked Paying by check |
+| 5. Event prep | Client checklist set up | The checklist has at least one section |
+| | Schedule and notes set up | The schedule has at least one entry |
+| | Event facilitator added, if needed | The client's on-site contact is on file |
+| | Client submissions reviewed | The portal is launched and nothing the client sent is waiting for review |
+| 6. Client messages | Send the 3-week reminder | A **3 Weeks Before** snippet was sent |
+| | 2-day reminder and day-of text | Never: GHL sends these itself |
+| | Send the post-event follow-up | A **Post-Event** snippet was sent |
+
+- **Next** marks the first step that isn't done. Only that step's button
+  is the bold one; the others are still there if you want to jump around.
+- **Mark done** ticks a step by hand, for anything the portal can't see: a
+  phone call, a message sent from GHL, a step you handled another way.
+  **Undo** takes your tick back off. A step you ticked says who ticked it
+  and when. The facilitator step also has **N/A** for groups that don't
+  need one.
+- A step the portal ticked itself can't be unticked, because the event's
+  own records say it happened.
+- **Client submissions reviewed** has no Mark done: each upload, vendor and
+  checklist section has its own review button, and the step ticks itself
+  once they're all cleared. It reopens when the client sends something new.
+- **Due dates and Overdue.** The welcome is overdue a day after a website
+  inquiry arrives. The contract is due three weeks before the event and the
+  first payment two weeks before (three days and one day for an expedited
+  event). The 3-week reminder is due three weeks before, and the post-event
+  follow-up the day after the event's last day. Other steps have no date.
+- **Reminders.** GHL notifies you three weeks before the event and the day
+  after it, but it does not message the client: you send those two from
+  Conversations. GHL does send the 2-day reminder (an email, plus a text)
+  and the day-of text on its own; texts only go to clients who agreed to
+  them.
+- The reminder steps tick themselves only for messages sent from the
+  portal's Conversations with the snippet. Reminders sent before this tab
+  existed, or from GHL, need **Mark done**.
+- A Lost event keeps the same list.
 
 ### Opportunities card badges
 

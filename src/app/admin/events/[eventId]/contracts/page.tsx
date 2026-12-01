@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 
 import { AdminShell } from "@/components/admin/admin-shell";
-import { ButtonLink } from "@/components/ui/button";
+import { EventTabs } from "@/components/admin/event-tabs";
 import {
   getContractTemplateOptions,
   listEventContracts,
@@ -66,18 +66,9 @@ export default async function AdminContractsPage({
 
   return (
     <AdminShell
-      actions={
-        <>
-          <ButtonLink href={`/admin/events/${eventId}/checklist`} variant="secondary">
-            Checklist
-          </ButtonLink>
-          <ButtonLink href={`/admin/events/${eventId}/schedule`} variant="secondary">
-            Schedule &amp; Notes
-          </ButtonLink>
-        </>
-      }
-      backHref={`/admin/events/${eventId}`}
-      backLabel="Back to event"
+      actions={<EventTabs current="contracts" eventId={eventId} />}
+      backHref="/admin/events"
+      backLabel="Back to events"
       description="Create PandaDoc contracts with line items and terms. Clients review and sign inside their portal; every contract stays here for the life of the event."
       eyebrow="Contracts"
       title={event.eventName}

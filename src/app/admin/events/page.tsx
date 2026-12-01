@@ -201,7 +201,7 @@ export default async function AdminEventsPage({
                 {filtered.map((event) => (
                   <Link
                     className="grid grid-cols-[minmax(240px,2fr)_minmax(120px,auto)_minmax(130px,1fr)_minmax(150px,1fr)_minmax(90px,auto)_minmax(150px,auto)] items-center gap-x-4 px-5 py-3.5 text-sm transition hover:bg-slate-50"
-                    href={`/admin/events/${event.id}`}
+                    href={`/admin/events/${event.id}/steps`}
                     key={event.id}
                   >
                     <span className="min-w-0">

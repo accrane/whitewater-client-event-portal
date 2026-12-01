@@ -375,6 +375,11 @@ export async function sendConversationMessage(
     details: {
       ghl_contact_id: input.contactId,
       channel: input.channel,
+      // Read by the Coordinator Steps tab to tick the message steps.
+      snippets: input.snippetNames ?? [],
+      ...(input.opportunityId
+        ? { ghl_opportunity_id: input.opportunityId }
+        : {}),
       ...(input.channel === "Email"
         ? {
             signature: signed,

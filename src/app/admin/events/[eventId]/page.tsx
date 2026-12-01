@@ -4,6 +4,7 @@ import { after } from "next/server";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { ClientCardToggles } from "@/components/admin/client-card-toggles";
+import { EventTabs } from "@/components/admin/event-tabs";
 import { MealPlanEditor } from "@/components/admin/meal-plan-editor";
 import { ContactConversationsButton } from "@/components/admin/contact-conversations";
 import { FollowUpPauseButton } from "@/components/admin/follow-up-pause-button";
@@ -200,6 +201,8 @@ type AdminEventDetailPageProps = {
     details?: string;
     facilitator?: string;
     inquiry?: string;
+    // "open" arrives from Coordinator Steps with the launch box unfolded.
+    launch?: string;
     launched?: string;
     coordinator?: string;
     rooms?: string;
@@ -223,6 +226,7 @@ export default async function AdminEventDetailPage({
     details,
     facilitator,
     inquiry,
+    launch: launchParam,
     launched,
     coordinator,
     rooms: roomsParam,
@@ -320,28 +324,7 @@ export default async function AdminEventDetailPage({
 
   return (
     <AdminShell
-      actions={
-        <>
-          <ButtonLink
-            href={`/admin/events/${event.id}/contracts`}
-            variant="secondary"
-          >
-            Contracts
-          </ButtonLink>
-          <ButtonLink
-            href={`/admin/events/${event.id}/checklist`}
-            variant="secondary"
-          >
-            Checklist
-          </ButtonLink>
-          <ButtonLink
-            href={`/admin/events/${event.id}/schedule`}
-            variant="secondary"
-          >
-            Schedule &amp; Notes
-          </ButtonLink>
-        </>
-      }
+      actions={<EventTabs current="details" eventId={event.id} />}
       backHref="/admin/events"
       backLabel="Back to events"
       description={
@@ -373,7 +356,7 @@ export default async function AdminEventDetailPage({
       {flashMessage ? <FlashBanner>{flashMessage}</FlashBanner> : null}
 
       <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-2">
-        <DetailSection title="Event summary">
+        <DetailSection id="event-summary" title="Event summary">
           <div className="grid gap-1 py-3 text-sm sm:grid-cols-3 sm:gap-4">
             <dt className="font-semibold text-slate-500">Dates</dt>
             <dd className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:col-span-2">
@@ -780,7 +763,12 @@ export default async function AdminEventDetailPage({
             />
           </DetailSection>
 
-          <DetailSection collapsible title="Launch preview">
+          <DetailSection
+            collapsible
+            id="launch"
+            open={launchParam === "open"}
+            title="Launch preview"
+          >
             <DetailRow label="Launch readiness" value={getLaunchReadiness(event)} />
             <DetailRow
               label="Portal access prepared"
@@ -909,7 +897,10 @@ function FacilitatorSection({
     .join(" · ");
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+    <section
+      className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+      id="facilitator"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="type-label text-slate-500">Primary contact</p>
@@ -1112,7 +1103,10 @@ function RoomBookingsSection({
     : [{ key: "all", label: null, reservations }];
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+    <section
+      className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+      id="room-bookings"
+    >
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
         <div>
           <h2 className="text-lg font-semibold text-slate-950">
@@ -1526,7 +1520,10 @@ function UploadReviewSection({
   const reviewSummary = buildUploadReviewSummary(uploads);
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+    <section
+      className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+      id="uploads"
+    >
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
         <div>
           <h2 className="text-lg font-semibold text-slate-950">
@@ -1645,12 +1642,26 @@ type DetailSectionProps = {
   title: string;
   // Closed by default: only the title shows until the arrow is toggled.
   collapsible?: boolean;
+  // Anchor for links from the Coordinator Steps tab.
+  id?: string;
+  // Starts a collapsible section unfolded.
+  open?: boolean;
 };
 
-function DetailSection({ children, title, collapsible }: DetailSectionProps) {
+function DetailSection({
+  children,
+  title,
+  collapsible,
+  id,
+  open,
+}: DetailSectionProps) {
   if (collapsible) {
     return (
-      <details className="group rounded-xl border border-slate-200 bg-white">
+      <details
+        className="group scroll-mt-20 rounded-xl border border-slate-200 bg-white"
+        id={id}
+        open={open}
+      >
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 sm:px-6 [&::-webkit-details-marker]:hidden">
           <h2 className="text-lg font-semibold text-slate-950">{title}</h2>
           <svg
@@ -1674,7 +1685,10 @@ function DetailSection({ children, title, collapsible }: DetailSectionProps) {
   }
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+    <section
+      className="scroll-mt-20 rounded-xl border border-slate-200 bg-white p-5 sm:p-6"
+      id={id}
+    >
       <h2 className="text-lg font-semibold text-slate-950">{title}</h2>
       <dl className="mt-4 divide-y divide-slate-200">{children}</dl>
     </section>

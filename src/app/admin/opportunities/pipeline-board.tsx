@@ -701,7 +701,7 @@ function OpportunityCard({
             {flags ? (
               <Link
                 className="underline-offset-2 hover:underline"
-                href={`/admin/events/${flags.eventId}`}
+                href={`/admin/events/${flags.eventId}/steps`}
                 title="Open the portal event"
               >
                 <Highlight query={query} text={name} />

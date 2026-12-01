@@ -53,7 +53,7 @@ export function PhoneInquiryForm({
                 className="font-semibold underline-offset-2 hover:underline"
                 href={
                   state.existing.portalEventId
-                    ? `/admin/events/${state.existing.portalEventId}`
+                    ? `/admin/events/${state.existing.portalEventId}/steps`
                     : "/admin/opportunities"
                 }
               >
