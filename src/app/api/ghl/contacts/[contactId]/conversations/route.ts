@@ -10,6 +10,8 @@ import {
   listContactConversations,
   sendConversationMessage,
 } from "@/lib/ghl/conversations";
+import type { EmailSender } from "@/lib/ghl/email-from";
+import { listGhlUsers, type GhlUser } from "@/lib/ghl/location-data";
 import { markContactRepliesSeen } from "@/lib/ghl/replies";
 
 // Conversations drawer backend, keyed by GHL contact id so the drawer works
@@ -17,7 +19,7 @@ import { markContactRepliesSeen } from "@/lib/ghl/replies";
 // loads the contact's full GHL conversation history plus the contact's Do
 // Not Disturb state; POST sends a typed reply through GHL, refusing a
 // channel the contact has DND on (the drawer hides it, but this is the
-// backstop). Emails end with the GHL signature of the contact's assigned
+// backstop). Emails are sent from the signed-in person. Emails end with the GHL signature of the contact's assigned
 // user unless the body says `includeSignature: false`; a contact with no
 // assigned user gets none. An optional eventId in the POST body links the
 // integration log row to a portal event when the drawer was opened from one.
@@ -28,6 +30,14 @@ const NO_DND: GhlContactDnd = { all: false, sms: false, email: false };
 
 function dndBlocks(dnd: GhlContactDnd, channel: "Email" | "SMS"): boolean {
   return channel === "SMS" ? dnd.sms : dnd.email;
+}
+
+function senderFor(email: string | null, ghlUsers: GhlUser[]): EmailSender | null {
+  if (!email) return null;
+  const match = ghlUsers.find(
+    (candidate) => candidate.email?.toLowerCase() === email.toLowerCase(),
+  );
+  return { name: match?.name ?? null, email: match?.email ?? email };
 }
 
 export async function GET(
@@ -56,7 +66,7 @@ export async function POST(
   { params }: { params: Promise<{ contactId: string }> },
 ) {
   try {
-    await requireStaffApiUser();
+    const user = await requireStaffApiUser();
     const { contactId } = await params;
     const repliedAt = new Date().toISOString();
 
@@ -84,7 +94,10 @@ export async function POST(
       return Response.json({ error: "Enter a message to send." }, { status: 400 });
     }
 
-    const contact = await fetchGhlContact(contactId);
+    const [contact, ghlUsers] = await Promise.all([
+      fetchGhlContact(contactId),
+      channel === "Email" ? listGhlUsers() : Promise.resolve([]),
+    ]);
     if (contact && dndBlocks(contact.dnd, channel)) {
       return Response.json(
         {
@@ -104,6 +117,9 @@ export async function POST(
       // there is no signature to add.
       includeSignature:
         payload.includeSignature !== false && Boolean(contact?.assignedTo),
+      // The email comes from the person signed in, matched to their GHL
+      // user by email for the name GHL knows them by.
+      sender: senderFor(user.email ?? null, ghlUsers),
       ghlLocationId: appConfig.ghl.locationId || null,
       portalEventId: payload.eventId?.trim() || null,
       opportunityId:

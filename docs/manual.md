@@ -225,6 +225,9 @@ save while any of them overlaps.
     launched, or a tag the portal doesn't know) it stays in the message as
     `{{…}}` and an amber warning lists it under the message box. Replace it
     with the real text before sending, or it reaches the client as a blank.
+  - **Who the email comes from:** an email you send from here arrives
+    from you, with your name and email address as the sender, whoever the
+    contact's assigned coordinator is.
   - **Email signature:** every email you send from here ends with the
     signature saved in GHL for the contact's assigned coordinator — normally
     you, because assigning an event's coordinator also assigns its contact.

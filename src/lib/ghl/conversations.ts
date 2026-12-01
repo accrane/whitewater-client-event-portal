@@ -1,6 +1,7 @@
 import { appConfig } from "@/lib/env";
 import { getGhlApiHeaders, ghlFetch } from "@/lib/ghl/client";
 import { setContactTag } from "@/lib/ghl/contact-tags";
+import { formatEmailFrom, type EmailSender } from "@/lib/ghl/email-from";
 import {
   COORDINATOR_INTRO_TAG,
   hasCoordinatorIntroSnippet,
@@ -261,6 +262,9 @@ export type SendConversationMessageInput = {
   // Ends an email with GHL's signature tag, which GHL fills with the
   // signature of the contact's assigned user. Ignored for SMS.
   includeSignature?: boolean;
+  // Who is sending, for the email's From line (formatEmailFrom). Null
+  // leaves the sender to GHL. Ignored for SMS.
+  sender?: EmailSender | null;
   ghlLocationId: string | null;
   portalEventId: string | null;
   // Names of the GHL snippets inserted into this message, so a sent EC
@@ -277,7 +281,9 @@ export type SendConversationMessageOutcome =
   | { ok: false; error: string };
 
 // Sends a reply through GHL (as the location), so it lands in the same GHL
-// conversation staff see in Conversations. Requires the Private
+// conversation staff see in Conversations. An email names the sender as its
+// From; if GHL refuses that From, it is sent again with GHL's default
+// sender so the message still goes out. Requires the Private
 // Integration's "write conversation messages" scope — a 401 here means that
 // checkbox isn't ticked in GHL yet.
 export async function sendConversationMessage(
@@ -294,7 +300,10 @@ export async function sendConversationMessage(
   // own formatting.
   const html = wrapEmailBody(textToEmailHtml(input.body));
 
-  const send = async (withThreading: boolean) =>
+  const emailFrom =
+    input.channel === "Email" ? formatEmailFrom(input.sender ?? null) : null;
+
+  const send = async (withThreading: boolean, withFrom = true) =>
     ghlFetch(`${apiBaseUrl}/conversations/messages`, {
       method: "POST",
       headers: conversationsHeaders(accessToken),
@@ -305,6 +314,7 @@ export async function sendConversationMessage(
           ? {
               html: signed ? appendEmailSignature(html) : html,
               ...(input.subject ? { subject: input.subject } : {}),
+              ...(withFrom && emailFrom ? { emailFrom } : {}),
               ...(withThreading && input.replyToEmailMessageId
                 ? {
                     replyMessageId: input.replyToEmailMessageId,
@@ -322,6 +332,24 @@ export async function sendConversationMessage(
   // as a fresh send.
   if (!response.ok && input.replyToEmailMessageId) {
     response = await send(false);
+  }
+
+  // GHL only sends from addresses its email service allows. A refused From
+  // shouldn't block the message either: send it with GHL's default sender
+  // and record that in the log.
+  let fromRefused = false;
+  if (
+    !response.ok &&
+    emailFrom &&
+    response.status >= 400 &&
+    response.status < 500 &&
+    response.status !== 401
+  ) {
+    const retry = await send(false, false);
+    if (retry.ok) {
+      fromRefused = true;
+      response = retry;
+    }
   }
 
   const ok = response.ok;
@@ -347,7 +375,13 @@ export async function sendConversationMessage(
     details: {
       ghl_contact_id: input.contactId,
       channel: input.channel,
-      ...(input.channel === "Email" ? { signature: signed } : {}),
+      ...(input.channel === "Email"
+        ? {
+            signature: signed,
+            email_from: fromRefused ? null : emailFrom,
+            ...(fromRefused ? { email_from_refused: emailFrom } : {}),
+          }
+        : {}),
       ...(error ? { error } : {}),
     },
   });
