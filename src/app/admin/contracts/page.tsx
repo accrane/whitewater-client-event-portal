@@ -36,6 +36,10 @@ import {
   type ContractSortKey,
 } from "@/lib/admin/event-filters";
 import { getUserRole } from "@/lib/admin/users";
+import {
+  explainContractError,
+  PANDADOC_TEST_MODE_MESSAGE,
+} from "@/lib/contracts/shared";
 import { formatEventDates, VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 import { pandaDocDocumentUrl } from "@/lib/pandadoc/documents";
 import { requireStaffUser } from "@/lib/admin/session";
@@ -103,7 +107,11 @@ function statusDetail(contract: AdminContractListItem): string | null {
         .filter(Boolean)
         .join(" ");
     case "error":
-      return contract.lastError ? contract.lastError.slice(0, 80) : null;
+      if (!contract.lastError) return null;
+      // The test-key explanation is a paragraph; the list gets its gist.
+      return explainContractError(contract.lastError) === PANDADOC_TEST_MODE_MESSAGE
+        ? "PandaDoc test key: can't send to client addresses yet"
+        : contract.lastError.slice(0, 80);
     default:
       return null;
   }

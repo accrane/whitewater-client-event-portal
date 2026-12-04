@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
-import { Tooltip } from "@/components/ui/tooltip";
 import type { OpportunityInquiry } from "@/lib/ghl/inquiry-fields";
 
-// Icon button on an Opportunities card that opens a pop-up with the
-// original inquiry: what the contact put on the website form (or what a
-// coordinator recorded on the New inquiry page), read from the
+// Pop-up with an opportunity's original inquiry, opened from "View inquiry"
+// in a card's Actions menu: what the contact put on the website form (or
+// what a coordinator recorded on the New inquiry page), read from the
 // opportunity's custom fields in GHL.
 
 export type InquiryContact = {
@@ -41,50 +40,7 @@ function formatDateTime(iso: string | null): string | null {
   });
 }
 
-export function OpportunityInquiryButton({
-  opportunityName,
-  contact,
-  inquiry,
-  createdAt,
-  inquirySource,
-}: {
-  opportunityName: string | null;
-  contact: InquiryContact | null;
-  inquiry: OpportunityInquiry;
-  // When GHL created the opportunity (the form submission time).
-  createdAt: string | null;
-  // "form" = website form; "phone" = New inquiry page; null = unknown.
-  inquirySource: "form" | "phone" | null;
-}) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <Tooltip label="Original inquiry">
-        <button
-          aria-label="View the original inquiry"
-          className="rounded-full border border-slate-300 p-1.5 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-          onClick={() => setOpen(true)}
-          type="button"
-        >
-          <FormIcon size={15} />
-        </button>
-      </Tooltip>
-      {open ? (
-        <InquiryModal
-          contact={contact}
-          createdAt={createdAt}
-          inquiry={inquiry}
-          inquirySource={inquirySource}
-          onClose={() => setOpen(false)}
-          opportunityName={opportunityName}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function InquiryModal({
+export function InquiryModal({
   opportunityName,
   contact,
   inquiry,
@@ -217,24 +173,5 @@ function Field({ label, value }: { label: string; value: string | null | undefin
         {value || "—"}
       </dd>
     </div>
-  );
-}
-
-function FormIcon({ size }: { size: number }) {
-  return (
-    <svg
-      aria-hidden
-      fill="none"
-      height={size}
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="2"
-      viewBox="0 0 24 24"
-      width={size}
-    >
-      <rect height="18" rx="2" width="14" x="5" y="3" />
-      <path d="M9 8h6M9 12h6M9 16h3" />
-    </svg>
   );
 }

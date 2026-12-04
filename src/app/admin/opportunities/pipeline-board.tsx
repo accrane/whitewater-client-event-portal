@@ -5,19 +5,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { ContactConversationsButton } from "@/components/admin/contact-conversations";
-import { ContactNotesButton } from "@/components/admin/contact-notes";
-import { ContactTasksButton } from "@/components/admin/contact-tasks";
-import {
-  FollowUpPauseButton,
-  type FollowUpPauseSummary,
-} from "@/components/admin/follow-up-pause-button";
+import type { FollowUpPauseSummary } from "@/components/admin/follow-up-pause-button";
 import { EventFilterFields } from "@/components/admin/event-filter-fields";
-import { OpportunityInquiryButton } from "@/components/admin/opportunity-inquiry-button";
+import { OpportunityActionsMenu } from "@/components/admin/opportunity-actions-menu";
 import { OpportunityCoordinatorMenu } from "@/components/admin/opportunity-coordinator-menu";
-import {
-  OpportunityStageMenu,
-  type StageMoveTarget,
-} from "@/components/admin/opportunity-stage-menu";
+import type { StageMoveTarget } from "@/components/admin/opportunity-stage-menu";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { EventFlags } from "@/lib/admin/events";
@@ -639,11 +631,21 @@ function OpportunityCard({
   showValue: boolean;
   stageKey: string;
 }) {
+  // Details saved with Edit contact show at once; GHL's search can take a
+  // moment to return them.
+  const [editedContact, setEditedContact] = useState<{
+    name: string | null;
+    email: string | null;
+    phone: string | null;
+  } | null>(null);
+  const contact = opportunity.contact
+    ? { ...opportunity.contact, ...(editedContact ?? {}) }
+    : null;
   // Lines that would only repeat the title are dropped.
   const name = cardTitle(opportunity);
   const sameAsTitle = (value: string | null) =>
     Boolean(value) && value!.trim().toLowerCase() === name.trim().toLowerCase();
-  const contactName = opportunity.contact?.name || "Unnamed contact";
+  const contactName = contact?.name || "Unnamed contact";
   const repeatsTitle = sameAsTitle(contactName);
   const company = sameAsTitle(opportunity.inquiry.companyName)
     ? null
@@ -710,7 +712,7 @@ function OpportunityCard({
               <Highlight query={query} text={name} />
             )}
           </p>
-          {opportunity.contact ? (
+          {contact ? (
             <div className="mt-0.5 space-y-0.5">
               {repeatsTitle ? null : (
                 <p className="truncate text-xs font-medium text-slate-700">
@@ -722,14 +724,14 @@ function OpportunityCard({
                   <Highlight query={query} text={company} />
                 </p>
               ) : null}
-              {opportunity.contact.email ? (
+              {contact.email ? (
                 <p className="truncate text-xs text-slate-500">
-                  <Highlight query={query} text={opportunity.contact.email} />
+                  <Highlight query={query} text={contact.email} />
                 </p>
               ) : null}
-              {opportunity.contact.phone ? (
+              {contact.phone ? (
                 <p className="truncate text-xs text-slate-500">
-                  <Highlight query={query} text={opportunity.contact.phone} />
+                  <Highlight query={query} text={contact.phone} />
                 </p>
               ) : null}
             </div>
@@ -764,54 +766,42 @@ function OpportunityCard({
         ) : null}
       </div>
       <div className="mt-2 flex items-center gap-1.5 border-t border-slate-200 pt-2">
-        <OpportunityInquiryButton
-          contact={opportunity.contact}
-          createdAt={opportunity.createdAt}
-          inquiry={opportunity.inquiry}
-          inquirySource={flags?.inquirySource ?? null}
-          opportunityName={opportunity.name}
-        />
-        {opportunity.contact?.id ? (
-          <>
-            <ContactConversationsButton
-              compact
-              contactId={opportunity.contact.id}
-              contactName={opportunity.contact.name}
-              eventId={flags?.eventId}
-              newReply={newReply}
-              onConversationLoaded={() => {
-                if (opportunity.contact?.id) onRepliesSeen(opportunity.contact.id);
-              }}
-              opportunityId={opportunity.id}
-            />
-            <ContactNotesButton
-              compact
-              contactId={opportunity.contact.id}
-              contactName={opportunity.contact.name}
-            />
-            <ContactTasksButton
-              compact
-              contactId={opportunity.contact.id}
-              contactName={opportunity.contact.name}
-            />
-          </>
+        {contact?.id ? (
+          <ContactConversationsButton
+            compact
+            contactId={contact.id}
+            contactName={contact.name}
+            eventId={flags?.eventId}
+            newReply={newReply}
+            onConversationLoaded={() => {
+              if (contact.id) onRepliesSeen(contact.id);
+            }}
+            opportunityId={opportunity.id}
+            withText
+          />
         ) : null}
-        <div className="ml-auto flex items-center gap-1.5">
-          {opportunity.contact?.id ? (
-            <FollowUpPauseButton
-              compact
-              contactId={opportunity.contact.id}
-              contactName={opportunity.contact.name}
-              initialPause={pause}
-              opportunityId={opportunity.id}
-            />
-          ) : null}
-          <OpportunityStageMenu
-            contactId={opportunity.contact?.id ?? null}
+        <div className="ml-auto">
+          <OpportunityActionsMenu
+            contact={contact}
+            coordinators={assignableCoordinators}
+            createdAt={opportunity.createdAt}
+            currentCoordinatorId={opportunity.coordinatorId}
             currentStageKey={stageKey}
             eventId={flags?.eventId ?? null}
+            initialPause={pause}
+            inquiry={opportunity.inquiry}
+            inquirySource={flags?.inquirySource ?? null}
+            onAssigned={onAssigned}
+            onContactSaved={(saved) =>
+              setEditedContact({
+                name: saved.name,
+                email: saved.email,
+                phone: saved.phone,
+              })
+            }
             onMoved={onMoved}
             opportunityId={opportunity.id}
+            opportunityName={opportunity.name}
             stages={moveTargets}
           />
         </div>

@@ -250,6 +250,21 @@ export const contractStatusLabels: Record<ContractStatus, string> = {
   error: "Failed",
 };
 
+// PandaDoc's sandbox key can only send to members of Whitewater's PandaDoc
+// workspace; any client address comes back as a 403 "not allowed to send
+// documents outside of your organization". Coordinators saw that as a bare
+// "Failed", so it is shown in plain words. Every other error passes through.
+export const PANDADOC_TEST_MODE_MESSAGE =
+  "PandaDoc is still connected with its test key, which can only send to people inside Whitewater's PandaDoc account. Contracts to client email addresses will send once Whitewater's live PandaDoc key is in place.";
+
+export function explainContractError(error: string): string;
+export function explainContractError(error: string | null | undefined): string | null;
+export function explainContractError(error: string | null | undefined): string | null {
+  if (!error) return null;
+  if (/outside (of )?your organi[sz]ation/i.test(error)) return PANDADOC_TEST_MODE_MESSAGE;
+  return error;
+}
+
 export function toNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (

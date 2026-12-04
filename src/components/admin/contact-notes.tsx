@@ -110,7 +110,7 @@ export function ContactNotesButton({
   );
 }
 
-function NotesDrawer({
+export function NotesDrawer({
   contactId,
   contactName,
   eventId,

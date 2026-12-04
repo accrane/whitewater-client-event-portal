@@ -27,6 +27,8 @@ export function FollowUpPauseButton({
   eventId,
   initialPause,
   compact = false,
+  showPauseControl = true,
+  onChange,
 }: {
   contactId: string;
   contactName: string | null;
@@ -34,6 +36,10 @@ export function FollowUpPauseButton({
   eventId?: string | null;
   initialPause?: FollowUpPauseSummary | null;
   compact?: boolean;
+  // false: only the Paused badge + Resume show (an Opportunities card,
+  // where pausing lives in the Actions menu).
+  showPauseControl?: boolean;
+  onChange?: (pause: FollowUpPauseSummary | null) => void;
 }) {
   const router = useRouter();
   const [pause, setPause] = useState<FollowUpPauseSummary | null | undefined>(
@@ -75,23 +81,16 @@ export function FollowUpPauseButton({
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/ghl/contacts/${contactId}/follow-ups`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action,
-          reason: action === "pause" ? reason : undefined,
-          opportunityId: opportunityId ?? undefined,
-          contactName: contactName ?? undefined,
-          eventId: eventId ?? undefined,
-        }),
+      const next = await postFollowUps({
+        action,
+        contactId,
+        contactName,
+        eventId,
+        opportunityId,
+        reason,
       });
-      const data = (await res.json()) as {
-        pause?: FollowUpPauseSummary | null;
-        error?: string;
-      };
-      if (!res.ok) throw new Error(data.error || "Unable to update follow-ups");
-      setPause(data.pause ?? null);
+      setPause(next);
+      onChange?.(next);
       setOpen(false);
       setReason("");
       router.refresh();
@@ -103,6 +102,7 @@ export function FollowUpPauseButton({
   };
 
   if (pause === undefined) return null;
+  if (!pause && !showPauseControl) return null;
 
   if (pause) {
     const since = new Date(pause.pausedAt).toLocaleDateString("en-US", {
@@ -201,7 +201,42 @@ export function FollowUpPauseButton({
   );
 }
 
-function PauseIcon({ size }: { size: number }) {
+// Pause or resume through the API; returns the new pause (null = running).
+export async function postFollowUps({
+  action,
+  contactId,
+  contactName,
+  opportunityId,
+  eventId,
+  reason,
+}: {
+  action: "pause" | "resume";
+  contactId: string;
+  contactName: string | null;
+  opportunityId?: string | null;
+  eventId?: string | null;
+  reason?: string;
+}): Promise<FollowUpPauseSummary | null> {
+  const res = await fetch(`/api/ghl/contacts/${contactId}/follow-ups`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action,
+      reason: action === "pause" ? reason : undefined,
+      opportunityId: opportunityId ?? undefined,
+      contactName: contactName ?? undefined,
+      eventId: eventId ?? undefined,
+    }),
+  });
+  const data = (await res.json()) as {
+    pause?: FollowUpPauseSummary | null;
+    error?: string;
+  };
+  if (!res.ok) throw new Error(data.error || "Unable to update follow-ups");
+  return data.pause ?? null;
+}
+
+export function PauseIcon({ size }: { size: number }) {
   return (
     <svg
       aria-hidden

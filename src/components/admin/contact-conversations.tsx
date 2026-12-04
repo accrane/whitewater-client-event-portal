@@ -77,6 +77,9 @@ type ContactConversationsButtonProps = {
   opportunityId?: string;
   // Smaller trigger for tight spots like opportunity cards.
   compact?: boolean;
+  // Show the word "Conversations" beside the icon (pipeline cards), keeping
+  // the icon trigger's new-reply dot and no page refresh on close.
+  withText?: boolean;
   // Text for the trigger, which then renders as a labelled button instead
   // of the speech-bubble icon (Coordinator Steps).
   label?: string;
@@ -126,6 +129,7 @@ export function ContactConversationsButton({
   eventId,
   opportunityId,
   compact = false,
+  withText = false,
   label,
   labelVariant = "secondary",
   newReply = false,
@@ -168,14 +172,15 @@ export function ContactConversationsButton({
               ? "Open conversations with this contact (new reply)"
               : "Open conversations with this contact"
           }
-          className={`relative rounded-full border border-slate-300 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 ${
-            compact ? "p-1.5" : "p-2"
+          className={`relative inline-flex items-center gap-1.5 rounded-full border border-slate-300 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 ${
+            withText ? "py-1 pl-2 pr-2.5 text-xs font-medium" : compact ? "p-1.5" : "p-2"
           }`}
           disabled={!contactId}
           onClick={() => setOpen(true)}
           type="button"
         >
-          <SpeechBubbleIcon size={compact ? 15 : 20} />
+          <SpeechBubbleIcon size={compact || withText ? 15 : 20} />
+          {withText ? "Conversations" : null}
           {newReply ? (
             <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-white" />
           ) : null}

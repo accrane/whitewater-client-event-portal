@@ -6,6 +6,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import { ClientCardToggles } from "@/components/admin/client-card-toggles";
 import { EventTabs } from "@/components/admin/event-tabs";
 import { MealPlanEditor } from "@/components/admin/meal-plan-editor";
+import { ContactEditButton } from "@/components/admin/contact-edit-dialog";
 import { ContactConversationsButton } from "@/components/admin/contact-conversations";
 import { FollowUpPauseButton } from "@/components/admin/follow-up-pause-button";
 import { ContactNotesButton } from "@/components/admin/contact-notes";
@@ -910,6 +911,9 @@ function FacilitatorSection({
           </p>
           {contactDetails ? (
             <p className="mt-0.5 text-sm text-slate-600">{contactDetails}</p>
+          ) : null}
+          {ghlContactId ? (
+            <ContactEditButton contactId={ghlContactId} eventId={eventId} />
           ) : null}
         </div>
         <div className="flex items-center gap-2">

@@ -128,7 +128,7 @@ export function ContactTasksButton({
   );
 }
 
-function TasksDrawer({
+export function TasksDrawer({
   contactId,
   contactName,
   eventId,

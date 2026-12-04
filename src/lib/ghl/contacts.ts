@@ -1,5 +1,10 @@
 import { appConfig } from "@/lib/env";
 import { getGhlApiHeaders, ghlFetch } from "@/lib/ghl/client";
+import {
+  contactEditChanges,
+  describeContactUpdateError,
+  type ContactEdit,
+} from "@/lib/ghl/contact-edit";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
 
 // Reads one GHL contact's name/email/phone — used to fill the facilitator
@@ -215,4 +220,66 @@ export async function assignContactUser(
       error: error instanceof Error ? error.message : "GHL contact assignment failed",
     };
   }
+}
+
+// "Edit contact" from an Opportunities card or the event page: writes name,
+// email and phone to the GHL contact. Reads the contact first so the log
+// records what changed.
+export async function updateGhlContactDetails({
+  contactId,
+  edit,
+  byEmail,
+  portalEventId,
+}: {
+  contactId: string;
+  edit: ContactEdit;
+  byEmail: string | null;
+  portalEventId: string | null;
+}): Promise<{ ok: true; contact: GhlContactSummary | null } | { ok: false; error: string }> {
+  const { accessToken, apiBaseUrl, locationId } = appConfig.ghl;
+  if (!accessToken) return { ok: false, error: "GHL_ACCESS_TOKEN is not configured" };
+
+  const before = await fetchGhlContact(contactId);
+  const changes = contactEditChanges(before, edit);
+  if (Object.keys(changes).length === 0) return { ok: true, contact: before };
+
+  let error: string | null = null;
+  try {
+    const response = await ghlFetch(
+      `${apiBaseUrl}/contacts/${encodeURIComponent(contactId)}`,
+      {
+        method: "PUT",
+        headers: getGhlApiHeaders(accessToken),
+        // An empty email or phone is left out, not cleared: clearing isn't
+        // something this form offers (do it in GHL).
+        body: JSON.stringify({
+          firstName: edit.firstName,
+          lastName: edit.lastName,
+          ...(edit.email ? { email: edit.email } : {}),
+          ...(edit.phone ? { phone: edit.phone } : {}),
+        }),
+      },
+    );
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      error = describeContactUpdateError(response.status, text);
+    }
+  } catch (caught) {
+    error = caught instanceof Error ? caught.message : "GHL contact update failed";
+  }
+
+  await logIntegrationEvent({
+    direction: "PORTAL_TO_GHL",
+    eventType: "contact_update",
+    ghlLocationId: locationId ?? null,
+    portalEventId,
+    status: error ? "error" : "success",
+    message: error
+      ? "Failed updating the GHL contact's details."
+      : "Updated the GHL contact's details.",
+    details: { contact_id: contactId, by: byEmail, changes, ...(error ? { error } : {}) },
+  });
+
+  if (error) return { ok: false, error };
+  return { ok: true, contact: await fetchGhlContact(contactId) };
 }
