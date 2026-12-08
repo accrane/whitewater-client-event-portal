@@ -11,8 +11,10 @@ import {
   sendConversationMessage,
 } from "@/lib/ghl/conversations";
 import type { EmailSender } from "@/lib/ghl/email-from";
+import { htmlToText } from "@/lib/ghl/html-text";
 import { listGhlUsers, type GhlUser } from "@/lib/ghl/location-data";
 import { markContactRepliesSeen } from "@/lib/ghl/replies";
+import { sanitizeEmailHtml } from "@/lib/html/sanitize";
 
 // Conversations drawer backend, keyed by GHL contact id so the drawer works
 // anywhere a contact appears (admin event page, opportunities board). GET
@@ -73,6 +75,8 @@ export async function POST(
     const payload = (await request.json()) as {
       channel?: string;
       body?: string;
+      // Email only: the formatting editor's HTML.
+      html?: string;
       subject?: string;
       replyToEmailMessageId?: string;
       eventId?: string;
@@ -88,7 +92,13 @@ export async function POST(
       : [];
 
     const channel = payload.channel === "SMS" ? "SMS" : "Email";
-    const body = (payload.body ?? "").trim();
+    // An email from the formatting editor sends its cleaned HTML; its text
+    // (for the empty check and the integration log) is read from that.
+    const html =
+      channel === "Email" && typeof payload.html === "string"
+        ? sanitizeEmailHtml(payload.html)
+        : "";
+    const body = (html ? htmlToText(html) : (payload.body ?? "")).trim();
 
     if (!body) {
       return Response.json({ error: "Enter a message to send." }, { status: 400 });
@@ -111,6 +121,7 @@ export async function POST(
       contactId,
       channel,
       body,
+      html: html || null,
       subject: payload.subject?.trim() || null,
       replyToEmailMessageId: payload.replyToEmailMessageId || null,
       // GHL signs with the contact's assigned user; with nobody assigned

@@ -8,6 +8,8 @@ import {
   listUpcomingAssignments,
   type UpcomingAssignment,
 } from "@/lib/admin/room-calendar";
+import { calendarDatesByDay } from "@/lib/admin/calendar-date-rules";
+import { listCalendarDates } from "@/lib/admin/calendar-dates";
 import { pickCoordinatorColor } from "@/lib/admin/coordinator-color-rules";
 import { getCoordinatorColors } from "@/lib/admin/coordinator-colors";
 import {
@@ -18,6 +20,7 @@ import { assignmentsVisibleTo } from "@/lib/admin/event-filters";
 import { listGhlCoordinatorUsers, listGhlUsers } from "@/lib/ghl/location-data";
 import { requireStaffUser } from "@/lib/admin/session";
 import {
+  addDays,
   formatDayLabelWithYear,
   formatVenueTime,
   venueDay,
@@ -28,6 +31,10 @@ import {
 // choice (resolveViewScope, assignmentsVisibleTo).
 type AssignmentViewer = StaffViewScope;
 
+import {
+  AddCalendarDateButton,
+  CalendarDateList,
+} from "./calendar-dates";
 import {
   monthGridRange,
   parseMonthParam,
@@ -258,12 +265,13 @@ async function CalendarView({
 
   // Every GHL user, not just coordinators, so an admin-role user who holds
   // events still finds their stored color by name.
-  const [allGhlUsers, allAssignments] = await Promise.all([
+  const gridFrom = format(start, "yyyy-MM-dd");
+  const gridTo = format(end, "yyyy-MM-dd");
+  // Festival/blackout dates show for everyone, whoever's calendar this is.
+  const [allGhlUsers, allAssignments, calendarDates] = await Promise.all([
     listGhlUsers(),
-    listUpcomingAssignments({
-      from: format(start, "yyyy-MM-dd"),
-      to: format(end, "yyyy-MM-dd"),
-    }),
+    listUpcomingAssignments({ from: gridFrom, to: gridTo }),
+    listCalendarDates({ from: gridFrom, to: gridTo }),
   ]);
   const assignments = assignmentsVisibleTo(allAssignments, viewer);
 
@@ -370,7 +378,10 @@ async function CalendarView({
             </Link>
           ) : null}
         </div>
-        <ViewToggle view="calendar" />
+        <div className="flex items-center gap-2">
+          <AddCalendarDateButton available={calendarDates.available} />
+          <ViewToggle view="calendar" />
+        </div>
       </div>
 
       {chipNames.length === 0 ? (
@@ -453,6 +464,7 @@ async function CalendarView({
         colorByCoordinator={colorByCoordinator}
         month={month}
         coordinatorNameOf={coordinatorNameOf}
+        calendarDatesByDay={calendarDatesByDay(calendarDates.dates, gridFrom, gridTo)}
       />
     </>
   );
@@ -495,9 +507,15 @@ async function ColumnsView({
   // reservation modal's Event Coordinator dropdown offers. Events assigned
   // to someone outside that list still get their own column via
   // groupByCoordinator. A coordinator gets their one column.
-  const [ghlUsers, allAssignments] = await Promise.all([
+  // Festival/blackout dates in the chosen range, or the coming year.
+  const today = venueDay(new Date());
+  const [ghlUsers, allAssignments, calendarDates] = await Promise.all([
     viewer.everyone ? listGhlCoordinatorUsers() : Promise.resolve([]),
     listUpcomingAssignments({ from, to }),
+    listCalendarDates({
+      from: from ?? today,
+      to: to ?? addDays(from ?? today, 365),
+    }),
   ]);
   const assignments = assignmentsVisibleTo(allAssignments, viewer);
 
@@ -551,8 +569,13 @@ async function ColumnsView({
               : "Showing all upcoming events."}
           </p>
         </form>
-        <ViewToggle view="columns" />
+        <div className="flex items-center gap-2">
+          <AddCalendarDateButton available={calendarDates.available} />
+          <ViewToggle view="columns" />
+        </div>
       </div>
+
+      <CalendarDateList dates={calendarDates.dates} />
 
       {groups.size === 0 ? (
         <EmptyState

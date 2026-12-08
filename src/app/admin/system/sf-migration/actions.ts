@@ -5,7 +5,11 @@ import { redirect } from "next/navigation";
 
 import { setSfContactStatus } from "@/lib/admin/sf-migration";
 import { requireAdminUser } from "@/lib/admin/users";
+import { pullSalesforceAccounts } from "@/lib/salesforce/accounts";
 import { pullSalesforceContacts } from "@/lib/salesforce/contacts";
+import { importSalesforceBookedEvents } from "@/lib/salesforce/event-import-run";
+import { pullSalesforceOpportunities } from "@/lib/salesforce/opportunities";
+import { pullSalesforcePandaDocDocuments } from "@/lib/salesforce/pandadoc-documents";
 
 const SF_MIGRATION_PATH = "/admin/system/sf-migration";
 
@@ -100,4 +104,51 @@ export async function approveContactAction(formData: FormData) {
   }
 
   done(formData, `${name} approved for push.`);
+}
+
+// Booked Salesforce events → portal events (plan E1). Pulls what changed in
+// Salesforce first so the import sees today's bookings; a failed pull is
+// reported but the import still runs on what is staged.
+export async function importSalesforceEventsAction(formData: FormData) {
+  const { user } = await requireAdminUser();
+
+  const pullFailures: string[] = [];
+  for (const [label, pull] of [
+    ["accounts", pullSalesforceAccounts],
+    ["contacts", pullSalesforceContacts],
+    ["opportunities", pullSalesforceOpportunities],
+    ["documents", pullSalesforcePandaDocDocuments],
+  ] as const) {
+    try {
+      await pull("incremental");
+    } catch (error) {
+      pullFailures.push(
+        `${label} (${error instanceof Error ? error.message : "failed"})`,
+      );
+    }
+  }
+
+  let summary: string;
+  try {
+    const result = await importSalesforceBookedEvents({ byEmail: user.email ?? null });
+    summary = [
+      `Imported ${result.created} new ${result.created === 1 ? "event" : "events"}; refreshed ${result.refreshed}.`,
+      result.unassigned
+        ? `${result.unassigned} new ${result.unassigned === 1 ? "event has" : "events have"} no coordinator: their Salesforce owner isn't a GoHighLevel user.`
+        : null,
+      result.noLongerBooked
+        ? `${result.noLongerBooked} imported ${result.noLongerBooked === 1 ? "event is" : "events are"} no longer booked in Salesforce.`
+        : null,
+      pullFailures.length
+        ? `The Salesforce pull failed for ${pullFailures.join(", ")}, so those used the last staged copy.`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  } catch (error) {
+    fail(formData, error instanceof Error ? error.message : "The import failed.");
+  }
+
+  revalidatePath("/admin/events");
+  done(formData, summary);
 }

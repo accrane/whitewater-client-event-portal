@@ -47,3 +47,10 @@ export function buildPortalUrlForOrigin({
 
   return `${origin.replace(/\/+$/, "")}${path}`;
 }
+
+// The staff page for an event (its Coordinator Steps tab): linked from the
+// portal's own staff emails and written to the GHL contact's Event Link field
+// so GHL's notifications can link to it too.
+export function buildEventStepsUrl(portalBaseUrl: string, eventId: string): string {
+  return `${portalBaseUrl.replace(/\/+$/, "")}/admin/events/${encodeURIComponent(eventId)}/steps`;
+}

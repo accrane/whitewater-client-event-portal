@@ -13,6 +13,7 @@ const directionLabels = {
   PORTAL_TO_GHL: "Portal → GHL",
   PANDADOC_TO_PORTAL: "PandaDoc → Portal",
   PORTAL_TO_PANDADOC: "Portal → PandaDoc",
+  SALESFORCE_TO_PORTAL: "Salesforce → Portal",
 } as const;
 
 const statusLabels = {

@@ -234,6 +234,9 @@ export default async function AdminEventsPage({
                       {event.expedited ? (
                         <StatusBadge tone="danger">Expedited</StatusBadge>
                       ) : null}
+                      {event.inquirySource === "salesforce" ? (
+                        <StatusBadge tone="info">From Salesforce</StatusBadge>
+                      ) : null}
                       <StatusBadge tone={statusTones[event.status]}>
                         {statusLabels[event.status]}
                       </StatusBadge>

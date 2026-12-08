@@ -1,3 +1,4 @@
+import { buildEventStepsUrl } from "@/lib/admin/portal-urls";
 import { buildCoordinatorAssignedEmail } from "@/lib/email/coordinator-assigned";
 import { sendEmail } from "@/lib/email";
 import { appConfig, getOptionalEnv } from "@/lib/env";
@@ -113,7 +114,7 @@ export async function notifyCoordinatorAssigned({
       eventType: snapshot.eventType,
       contactName: snapshot.contactName,
       guestCount: snapshot.guestCount,
-      eventUrl: `${appConfig.portalBaseUrl.replace(/\/$/, "")}/admin/events/${event.id}/steps`,
+      eventUrl: buildEventStepsUrl(appConfig.portalBaseUrl, event.id),
       assignedBy: assignedByEmail,
     });
     await sendEmail({ to: coordinator.email, ...email });

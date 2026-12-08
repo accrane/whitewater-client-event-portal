@@ -2,6 +2,7 @@ import "server-only";
 
 import { getEventChecklistSections } from "@/lib/admin/checklist-sections";
 import { listEventContracts } from "@/lib/admin/contracts";
+import { salesforceContractState } from "@/lib/salesforce/event-import";
 import {
   buildCoordinatorSteps,
   canMarkStep,
@@ -249,6 +250,10 @@ export async function loadCoordinatorSteps(
     eventEndDate: event.eventEndDate,
     expedited: event.expedited,
     inquirySource: event.inquirySource,
+    salesforce:
+      event.inquirySource === "salesforce" && event.salesforce
+        ? salesforceContractState(event.salesforce.documents)
+        : null,
     coordinatorName: event.coordinatorName,
     stageName: stage.stageName,
     opportunityStatus: stage.status,

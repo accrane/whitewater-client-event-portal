@@ -13,11 +13,13 @@ import {
   type SfPushStatus,
 } from "@/lib/admin/sf-migration";
 import { requireAdminUser } from "@/lib/admin/users";
+import { getSalesforceImportPreview } from "@/lib/salesforce/event-import-run";
 import { buildGhlContactPayload } from "@/lib/salesforce/ghl-mapping";
 
 import {
   approveContactAction,
   excludeContactAction,
+  importSalesforceEventsAction,
   pullContactsAction,
   restoreContactAction,
 } from "./actions";
@@ -38,6 +40,9 @@ const statusClasses: Record<SfPushStatus, string> = {
   pushed: "bg-sky-50 text-sky-700 ring-sky-600/20",
   error: "bg-rose-50 text-rose-700 ring-rose-600/20",
 };
+
+// Pull + import of booked events runs four Salesforce pulls in one action.
+export const maxDuration = 300;
 
 type SfMigrationPageProps = {
   searchParams: Promise<{
@@ -65,10 +70,11 @@ export default async function SfMigrationPage({
   const dupesOnly = params.dupes === "1";
   const page = Math.max(1, Number(params.page) || 1);
 
-  const [stats, lastRun, contactPage] = await Promise.all([
+  const [stats, lastRun, contactPage, importPreview] = await Promise.all([
     getSfMigrationStats(),
     getLastSfPullRun(),
     listSfContacts({ search, status, dupesOnly, page }),
+    getSalesforceImportPreview().catch(() => null),
   ]);
 
   // Row-action redirects return to this exact filtered view.
@@ -153,6 +159,39 @@ export default async function SfMigrationPage({
               </button>
             </form>
           </div>
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-3xl">
+            <h2 className="text-lg font-semibold text-slate-950">
+              Booked Salesforce events
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              {importPreview
+                ? `${importPreview.bookedAhead.toLocaleString()} booked ${importPreview.bookedAhead === 1 ? "event is" : "events are"} dated today or later; ${importPreview.alreadyImported.toLocaleString()} already in the portal.${importPreview.lastPulledAt ? ` Salesforce opportunities last pulled ${formatDateTime(importPreview.lastPulledAt)}.` : ""}`
+                : "Couldn't count the booked events (has the Salesforce events migration been applied?)."}
+            </p>
+            <p className="mt-2 text-sm text-slate-600">
+              Importing pulls the latest from Salesforce, then adds each booked
+              event to Events marked <strong>From Salesforce</strong>, with its
+              Salesforce owner as coordinator when they have a GoHighLevel
+              login. Nothing is created in GoHighLevel and no client is
+              emailed. Running it again adds new bookings and refreshes the
+              Salesforce details of events already here; anything changed in
+              the portal stays.
+            </p>
+          </div>
+          <form action={importSalesforceEventsAction}>
+            <input name="returnParams" type="hidden" value={returnParamsString} />
+            <button
+              className="rounded-full bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+              type="submit"
+            >
+              Pull and import
+            </button>
+          </form>
         </div>
       </section>
 

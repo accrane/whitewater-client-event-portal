@@ -21,6 +21,7 @@ function input(overrides = {}) {
     eventEndDate: null,
     expedited: false,
     inquirySource: "form",
+    salesforce: null,
     coordinatorName: null,
     stageName: "New Inquiry",
     opportunityStatus: "open",
@@ -247,4 +248,27 @@ test("a finished event has no next step", () => {
   );
   assert.equal(result.next, null);
   assert.equal(result.done, result.total);
+});
+
+test("a Salesforce event starts past the proposal; signing and payment follow its documents", () => {
+  const sf = (salesforce) =>
+    buildCoordinatorSteps(
+      input({ inquirySource: "salesforce", salesforce, stageName: null, opportunityStatus: null }),
+    );
+  const paid = sf({ signed: true, paid: true });
+  for (const key of ["welcome_sent", "proposal_created", "proposal_approved", "proposal_sent", "contract_signed", "first_payment"]) {
+    assert.equal(step(paid, key).status, "done", key);
+  }
+  assert.match(step(paid, "first_payment").detail, /remaining balance/);
+  // The work still to do stays open: rooms, details, launch, checklist.
+  assert.equal(step(paid, "room_held").status === "done", false);
+  assert.equal(step(paid, "portal_launched").status === "done", false);
+
+  const unpaid = sf({ signed: true, paid: false });
+  assert.equal(step(unpaid, "contract_signed").status, "done");
+  assert.notEqual(step(unpaid, "first_payment").status, "done");
+
+  const unsigned = sf({ signed: false, paid: false });
+  assert.notEqual(step(unsigned, "contract_signed").status, "done");
+  assert.equal(step(unsigned, "welcome_sent").detail, "Done in Salesforce, before the event moved to the portal.");
 });

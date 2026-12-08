@@ -9,10 +9,15 @@ import {
   type ReactNode,
 } from "react";
 
+import {
+  EmailEditor,
+  type EmailEditorHandle,
+} from "@/components/admin/email-editor";
 import { FollowUpPauseButton } from "@/components/admin/follow-up-pause-button";
 import { SlideOver, SlideOverCloseButton } from "@/components/admin/slide-over";
 import { buttonClasses } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
+import { htmlToText, textToEmailHtml } from "@/lib/ghl/html-text";
 import { findUnfilledMergeTags } from "@/lib/ghl/snippet-merge-tags";
 import { splitMessageLinks } from "@/lib/ghl/message-links";
 import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
@@ -50,6 +55,8 @@ type Snippet = {
   channel: "Email" | "SMS";
   subject: string | null;
   body: string;
+  // Email snippets: the snippet's formatting (null for texts).
+  html: string | null;
 };
 
 type TemplateList<T> =
@@ -235,7 +242,10 @@ function ConversationsDrawer({
 
   const [channel, setChannel] = useState<"Email" | "SMS">("Email");
   const [subject, setSubject] = useState("");
+  // A text is plain; an email is written in the formatting editor, and the
+  // two drafts are kept apart so switching channel loses neither.
   const [body, setBody] = useState("");
+  const [emailHtml, setEmailHtml] = useState("");
   const [includeSignature, setIncludeSignature] = useState(true);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -248,6 +258,10 @@ function ConversationsDrawer({
     setBody(next);
     if (next.trim() === "") setInsertedSnippets([]);
   };
+  const changeEmailHtml = (next: string) => {
+    setEmailHtml(next);
+    if (next === "") setInsertedSnippets([]);
+  };
 
   // Snippets load once per drawer open (cached server-side); null until
   // they arrive so the menu can say "Loading…".
@@ -256,6 +270,7 @@ function ConversationsDrawer({
 
   const threadEndRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const emailEditorRef = useRef<EmailEditorHandle>(null);
   // The picker follows the contact's last inbound message once, on the
   // first load; later refreshes (after a send) leave the coordinator's choice.
   const channelDefaulted = useRef(false);
@@ -358,11 +373,19 @@ function ConversationsDrawer({
     : "";
 
   // Drops the snippet at the cursor (or appends), and fills an empty
-  // subject line from an email snippet's own subject.
+  // subject line from an email snippet's own subject. An email snippet goes
+  // into the editor with its formatting.
   const insertSnippet = (snippet: Snippet) => {
     setInsertedSnippets((current) =>
       current.includes(snippet.name) ? current : [...current, snippet.name],
     );
+    if (channel === "Email") {
+      emailEditorRef.current?.insertHtml(
+        snippet.html ?? textToEmailHtml(snippet.body),
+      );
+      if (snippet.subject && !subject.trim()) setSubject(snippet.subject);
+      return;
+    }
     const textarea = bodyRef.current;
     const start = textarea?.selectionStart ?? body.length;
     const end = textarea?.selectionEnd ?? body.length;
@@ -384,12 +407,15 @@ function ConversationsDrawer({
 
   // Merge tags the server couldn't fill are still in the text; GHL sends
   // each one as a blank, so call them out before the coordinator hits Send.
+  // (The email's HTML is checked as is, so a tag inside a link counts too.)
   const unfilledTags = findUnfilledMergeTags(
-    channel === "Email" ? `${subject}\n${body}` : body,
+    channel === "Email" ? `${subject}\n${emailHtml}` : body,
   );
 
+  const emailText = emailHtml ? htmlToText(emailHtml) : "";
   const channelBlocked = channel === "SMS" ? dnd.sms : dnd.email;
-  const canSend = Boolean(body.trim()) && !channelBlocked;
+  const canSend =
+    Boolean((channel === "Email" ? emailText : body).trim()) && !channelBlocked;
 
   const handleSend = async () => {
     if (!canSend || sending) return;
@@ -402,7 +428,8 @@ function ConversationsDrawer({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           channel,
-          body,
+          body: channel === "Email" ? emailText : body,
+          html: channel === "Email" ? emailHtml : undefined,
           eventId,
           subject: channel === "Email" ? subject.trim() || replySubject : undefined,
           replyToEmailMessageId:
@@ -421,7 +448,12 @@ function ConversationsDrawer({
       setSentNotice(
         "Sent through GHL. It may take a moment to appear in the thread.",
       );
-      setBody("");
+      if (channel === "Email") {
+        emailEditorRef.current?.clear();
+        setEmailHtml("");
+      } else {
+        setBody("");
+      }
       setSubject("");
       setInsertedSnippets([]);
       // GHL can take a moment to index the new message; a short delay makes
@@ -611,13 +643,24 @@ function ConversationsDrawer({
             />
           </div>
 
-          <textarea
-            className="min-h-20 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm leading-6 text-slate-800 lg:min-h-48 lg:flex-1 lg:resize-none"
-            onChange={(e) => changeBody(e.target.value)}
-            placeholder={`Reply to ${contactName || "the contact"} by ${channel.toLowerCase()}…`}
-            ref={bodyRef}
-            value={body}
-          />
+          {/* Hidden rather than unmounted, so an email draft survives a
+              switch to SMS and back. */}
+          <div className={channel === "Email" ? "flex min-h-0 flex-col lg:flex-1" : "hidden"}>
+            <EmailEditor
+              onChange={changeEmailHtml}
+              placeholder={`Reply to ${contactName || "the contact"} by email…`}
+              ref={emailEditorRef}
+            />
+          </div>
+          {channel === "SMS" ? (
+            <textarea
+              className="min-h-20 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm leading-6 text-slate-800 lg:min-h-48 lg:flex-1 lg:resize-none"
+              onChange={(e) => changeBody(e.target.value)}
+              placeholder={`Reply to ${contactName || "the contact"} by text…`}
+              ref={bodyRef}
+              value={body}
+            />
+          ) : null}
           {unfilledTags.length > 0 ? (
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
               {unfilledTags.length === 1 ? "This tag" : "These tags"} couldn&apos;t

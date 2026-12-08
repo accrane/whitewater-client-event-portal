@@ -72,7 +72,11 @@ export type CoordinatorStepsInput = {
   eventDate: string | null;
   eventEndDate: string | null;
   expedited: boolean;
-  inquirySource: "form" | "phone";
+  inquirySource: "form" | "phone" | "salesforce";
+  // An event imported from Salesforce: what its PandaDoc documents there
+  // show. Its welcome and proposal happened in Salesforce; signing and
+  // payment tick only when a document says so. null for every other event.
+  salesforce: { signed: boolean; paid: boolean } | null;
   coordinatorName: string | null;
   // The GHL opportunity's stage name and status; null when unknown.
   stageName: string | null;
@@ -311,8 +315,10 @@ export function buildCoordinatorSteps(
     stage === "planning" ||
     stage === "proposal_sent" ||
     stage === "booked";
+  const sf = input.salesforce;
   const welcomeDone =
-    input.staffWroteByHand || sent(isWelcomeSnippet) || pastNewInquiry;
+    input.staffWroteByHand || sent(isWelcomeSnippet) || pastNewInquiry || Boolean(sf);
+  const IN_SALESFORCE = "Done in Salesforce, before the event moved to the portal.";
   const createdMs = Date.parse(input.createdAt);
   const hoursOpen = Number.isFinite(createdMs)
     ? (input.now - createdMs) / HOUR_MS
@@ -346,7 +352,7 @@ export function buildCoordinatorSteps(
       group: "reach_out",
       label: "Welcome sent to the client",
       autoDone: welcomeDone,
-      doneDetail: "The client has heard from the team.",
+      doneDetail: sf ? IN_SALESFORCE : "The client has heard from the team.",
       todoDetail:
         "Send the welcome from Conversations with an EC Welcome snippet.",
       overdueDays: welcomeOverdue,
@@ -377,8 +383,8 @@ export function buildCoordinatorSteps(
       key: "proposal_created",
       group: "proposal",
       label: "Proposal created",
-      autoDone: has("approval", "rejected", "sent", "viewed", "completed"),
-      doneDetail: "A proposal is in PandaDoc.",
+      autoDone: Boolean(sf) || has("approval", "rejected", "sent", "viewed", "completed"),
+      doneDetail: sf ? IN_SALESFORCE : "A proposal is in PandaDoc.",
       todoDetail: "Build the proposal on the Contracts tab and send it for approval.",
       action: "contracts",
       actionLabel: "Contracts",
@@ -387,8 +393,8 @@ export function buildCoordinatorSteps(
       key: "proposal_approved",
       group: "proposal",
       label: "Manager approved the proposal",
-      autoDone: has("sent", "viewed", "completed"),
-      doneDetail: "Approved in PandaDoc.",
+      autoDone: Boolean(sf) || has("sent", "viewed", "completed"),
+      doneDetail: sf ? IN_SALESFORCE : "Approved in PandaDoc.",
       todoDetail: rejected
         ? "A manager rejected it. Read the notes, edit the contract and send it again."
         : "Waiting for a manager to approve it in PandaDoc.",
@@ -411,11 +417,12 @@ export function buildCoordinatorSteps(
       group: "proposal",
       label: "Proposal sent to the client",
       autoDone:
+        Boolean(sf) ||
         stage === "proposal_sent" ||
         stage === "booked" ||
         sent(isProposalSnippetName) ||
         has("viewed", "completed"),
-      doneDetail: "The client has the proposal.",
+      doneDetail: sf ? IN_SALESFORCE : "The client has the proposal.",
       todoDetail:
         "Send it from Conversations with a Proposal snippet. This moves the deal to Proposal Sent.",
       action: "conversations",
@@ -425,8 +432,11 @@ export function buildCoordinatorSteps(
       key: "contract_signed",
       group: "booked",
       label: "Contract signed",
-      autoDone: signed.length > 0,
-      doneDetail: `${plural(signed.length, "contract", "contracts")} signed.`,
+      autoDone: signed.length > 0 || Boolean(sf?.signed),
+      doneDetail:
+        signed.length > 0
+          ? `${plural(signed.length, "contract", "contracts")} signed.`
+          : "Signed in PandaDoc while the event was in Salesforce.",
       todoDetail: "Ticks itself when the client signs in their portal.",
       due: before(
         input.expedited
@@ -440,8 +450,10 @@ export function buildCoordinatorSteps(
       key: "first_payment",
       group: "booked",
       label: "First payment received",
-      autoDone: paid,
-      doneDetail: "Paid in PandaDoc, or paying by check. The rooms are booked.",
+      autoDone: paid || Boolean(sf?.paid),
+      doneDetail: paid
+        ? "Paid in PandaDoc, or paying by check. The rooms are booked."
+        : "Paid in PandaDoc while the event was in Salesforce. Check the remaining balance.",
       todoDetail:
         "Ticks itself when PandaDoc shows the payment. Paying by check? Mark it on the contract.",
       due: before(

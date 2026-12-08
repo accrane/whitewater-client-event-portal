@@ -41,9 +41,20 @@ function splitName(name: string | null | undefined): {
   return { first: first || null, last: rest.join(" ") || null };
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+// `html: true` when the text is an email snippet's HTML: filled values are
+// escaped so a company name like "Smith & Sons <HQ>" can't break the markup.
 export function renderSnippetMergeTags(
   text: string,
   context: SnippetMergeContext,
+  options: { html?: boolean } = {},
 ): string {
   const contact = context.contact;
   const event = context.event;
@@ -83,7 +94,8 @@ export function renderSnippetMergeTags(
 
   return text.replace(/\{\{\s*([a-z0-9_.]+)\s*\}\}/gi, (match, key: string) => {
     const value = values[key.toLowerCase()];
-    return value ? value : match;
+    if (!value) return match;
+    return options.html ? escapeHtml(value) : value;
   });
 }
 

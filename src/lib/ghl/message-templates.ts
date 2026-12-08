@@ -1,11 +1,14 @@
 import { appConfig } from "@/lib/env";
 import { getGhlApiHeaders, ghlFetch } from "@/lib/ghl/client";
 import { htmlToText } from "@/lib/ghl/html-text";
+import { sanitizeEmailHtml } from "@/lib/html/sanitize";
 
 // GHL Snippets (GHL Settings → Snippets; API "location templates"), read for
 // the conversations drawer's "Insert snippet" menu — short email/SMS bodies
-// staff paste into replies. Their text is inserted into the drawer's compose
-// box so the coordinator can tweak it before sending. (GHL's email-builder
+// staff paste into replies. They're inserted into the drawer's compose box so
+// the coordinator can tweak them before sending: an email snippet as its
+// formatted HTML (cleaned to paragraphs, lists, bold/italic and links), a
+// text snippet as plain text. (GHL's email-builder
 // templates are deliberately not offered here: they're marketing designs,
 // not customer correspondence.)
 //
@@ -24,6 +27,9 @@ export type GhlSnippet = {
   subject: string | null;
   // Plain text — email snippets arrive as HTML and are flattened here.
   body: string;
+  // Email snippets only: the snippet's formatting, cleaned by
+  // sanitizeEmailHtml. Null for texts.
+  html: string | null;
 };
 
 export type TemplateListResult<T> =
@@ -112,8 +118,11 @@ async function fetchSnippets(): Promise<TemplateListResult<GhlSnippet>> {
         stringOrNull(template.body) ??
         stringOrNull(row.body) ??
         "";
-      const body = /<[a-z][\s\S]*>/i.test(rawBody) ? htmlToText(rawBody) : rawBody;
+      const isHtml = /<[a-z][\s\S]*>/i.test(rawBody);
+      const body = isHtml ? htmlToText(rawBody) : rawBody;
       if (!body) continue;
+      const html =
+        channel === "Email" && isHtml ? sanitizeEmailHtml(rawBody) || null : null;
 
       snippets.push({
         id: String(row.id),
@@ -121,6 +130,7 @@ async function fetchSnippets(): Promise<TemplateListResult<GhlSnippet>> {
         channel,
         subject: stringOrNull(template.subject),
         body,
+        html,
       });
     }
 

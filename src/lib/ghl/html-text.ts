@@ -16,17 +16,55 @@ function decodeEntities(value: string): string {
     .replace(/&amp;/g, "&");
 }
 
-// Numbers the items of one <ol>; nested lists inside it are left for the
-// generic <li> pass (they become bullets).
-function numberOrderedList(list: string): string {
-  let index = 0;
-  return list.replace(/<li\b[^>]*>/gi, () => `${++index}. `);
+// Bullet for an item of a list inside another list.
+export const SUB_BULLET = "\u25e6";
+// Stands in for one level of list indent until lines are trimmed.
+const INDENT = "\u0001";
+
+// Lists as lines: "• item" (or "1. item" in an <ol>), a nested list's items
+// indented under their parent with "◦". A list starts on a new line and
+// each item ends one; the item itself adds no break, so a list hugs the line
+// introducing it.
+function listsToLines(html: string): string {
+  const stack: { ordered: boolean; count: number }[] = [];
+  return html.replace(
+    /<(\/?)(ul|ol|li)\b[^>]*>\s*/gi,
+    (_, closing: string, tag: string) => {
+      const name = tag.toLowerCase();
+      if (name !== "li") {
+        if (closing) stack.pop();
+        else stack.push({ ordered: name === "ol", count: 0 });
+        return "\n";
+      }
+      if (closing) return "\n";
+      const list = stack.at(-1);
+      const depth = Math.max(stack.length, 1);
+      const marker = list?.ordered
+        ? `${++list.count}.`
+        : depth > 1
+          ? SUB_BULLET
+          : BULLET;
+      return `${INDENT.repeat(depth - 1)}${marker} `;
+    },
+  );
 }
 
 export function htmlToText(value: string): string {
   let text = value
+    .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<style[\s\S]*?<\/style>/gi, "")
     .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<head\b[\s\S]*?<\/head>/gi, "")
+    // A <pre> block's spacing is real; keep it through the collapse.
+    .replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_, inner: string) =>
+      `${inner.replace(/\r\n?|\n/g, "<br>").replace(/[ \t]/g, "\u00a0")}<br>`,
+    )
+    // Line breaks and runs of spaces in the HTML source are not part of the
+    // message (a browser shows them as one space); only tags break lines.
+    // Outlook wraps its source with \r\n inside every paragraph, which
+    // otherwise shows as stray blank lines and bullets split from their text.
+    // Non-breaking spaces are kept.
+    .replace(/[ \t\r\n\f]+/g, " ")
     // GHL's editor wraps each list item's text in a <p>; unwrap it so an
     // item is one line rather than an item plus a blank paragraph.
     .replace(/<li\b([^>]*)>\s*<p\b[^>]*>([\s\S]*?)<\/p>\s*(?=<\/li>|<ul|<ol)/gi, "<li$1>$2")
@@ -42,24 +80,25 @@ export function htmlToText(value: string): string {
           ? url
           : `${label} (${url})`;
       },
-    )
-    .replace(/<ol\b[^>]*>[\s\S]*?<\/ol>/gi, numberOrderedList)
-    // A list starts on a new line; each item ends one (</li> below). The
-    // item itself adds no break, so a list hugs the line introducing it.
-    .replace(/<(ul|ol)\b[^>]*>/gi, "\n")
-    .replace(/<li\b[^>]*>/gi, `${BULLET} `)
-    .replace(/<\/(ul|ol)>/gi, "\n")
+    );
+  text = listsToLines(text)
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(p|div|tr|td|th|li|h[1-6])>/gi, "\n")
+    .replace(/<\/(p|div|tr|td|th|h[1-6])>/gi, "\n")
     .replace(/<[^>]+>/g, "");
-  text = decodeEntities(text);
+  text = decodeEntities(text).replace(/\r/g, "");
   return text
     .split("\n")
     .map((line) => line.replace(/[ \t\u00a0]+$/g, "").replace(/^[ \t\u00a0]+/, ""))
     .join("\n")
+    .replace(/\u00a0/g, " ")
     .replace(/\n{3,}/g, "\n\n")
-    // No blank line between an intro line and the list under it.
-    .replace(new RegExp(`\\n\\n(?=(?:${BULLET} |\\d+\\. ))`, "g"), "\n")
+    // No blank line between an intro line and the list under it, or between
+    // an item and the list nested in it.
+    .replace(
+      new RegExp(`\\n\\n(?=${INDENT}*(?:${BULLET} |${SUB_BULLET} |\\d+\\. ))`, "g"),
+      "\n",
+    )
+    .replaceAll(INDENT, "    ")
     .trim();
 }
 
@@ -79,7 +118,29 @@ function inlineHtml(line: string): string {
   );
 }
 
-const BULLET_LINE = new RegExp(`^\\s*(?:${BULLET}|[-*])\\s+(.*)$`);
+// Bare URLs in an email's HTML (a pasted address, a filled
+// {{opportunity.portal_link}}) as links. Text already inside a link and
+// text inside tags (attributes) is left alone.
+export function linkifyHtml(html: string): string {
+  let insideLink = 0;
+  return html
+    .split(/(<[^>]*>)/)
+    .map((part) => {
+      if (part.startsWith("<")) {
+        if (/^<a[\s>]/i.test(part)) insideLink += 1;
+        else if (/^<\/a\s*>/i.test(part)) insideLink = Math.max(0, insideLink - 1);
+        return part;
+      }
+      if (insideLink > 0) return part;
+      return part.replace(
+        /https?:\/\/[^\s<"]+[^\s<".,;:!?)\]]/g,
+        (url) => `<a href="${url}">${url}</a>`,
+      );
+    })
+    .join("");
+}
+
+const BULLET_LINE = new RegExp(`^\\s*(?:${BULLET}|${SUB_BULLET}|[-*])\\s+(.*)$`);
 const NUMBERED_LINE = /^\s*\d+[.)]\s+(.*)$/;
 
 // The compose box's plain text as email HTML: blank-line-separated

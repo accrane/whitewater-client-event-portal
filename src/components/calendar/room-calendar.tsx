@@ -8,10 +8,18 @@ import type {
   ViewMode,
 } from "@/lib/calendar/types";
 import { useCalendarData } from "@/lib/calendar/use-calendar-data";
-import { nextWeek, prevWeek, nextDay, prevDay } from "@/lib/calendar/utils";
+import {
+  getDayRange,
+  getWeekRange,
+  nextWeek,
+  prevWeek,
+  nextDay,
+  prevDay,
+} from "@/lib/calendar/utils";
 import { api } from "@/lib/calendar/api";
 import { createReservationBlocks } from "@/lib/calendar/create-blocks";
 import { CalendarToolbar } from "./calendar-toolbar";
+import { CalendarDatesNotice } from "./calendar-dates-notice";
 import { CalendarGrid } from "./calendar-grid";
 import { ReservationModal } from "./reservation-modal";
 import { AddRoomModal } from "./add-room-modal";
@@ -186,6 +194,15 @@ export function RoomCalendar({
           onViewChange={handleViewChange}
           onRoomFilter={handleRoomFilter}
           onStatusFilter={handleStatusFilter}
+        />
+      </div>
+
+      {/* Festival / blackout dates in view */}
+      <div className="flex-shrink-0">
+        <CalendarDatesNotice
+          {...(calendarState.viewMode === "week"
+            ? getWeekRange(calendarState.currentDate)
+            : getDayRange(calendarState.currentDate))}
         />
       </div>
 

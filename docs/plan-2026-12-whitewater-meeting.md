@@ -100,6 +100,12 @@ date of interest with no room. Decide after B1 is in use.
 
 ### C1. Snippets lose their formatting — M, code
 
+**Built 2026-12-08 (not committed yet).** Email replies use a small
+formatting editor (no TipTap: contentEditable with five buttons was enough).
+Snippets go in with their formatting; pasted text and snippets are cleaned to
+structure only. All 12 live email snippets checked. One live test send to
+Austin's own contact went out 2026-12-08: formatting confirmed in the inbox (it landed in spam; see C2).
+
 **Cause (ours):** the drawer's reply box is plain text. A snippet's HTML goes
 through `htmlToText`, then `textToEmailHtml` rebuilds bare paragraphs and
 lists, so bold, links and spacing are lost.
@@ -168,7 +174,7 @@ Moving payments to GHL changes that rule. Before building:
 
 **Research spike (S)**, then a decision. The build after that is probably M–L.
 
-### D3. Every inquiry should appear under Companies — M, code (decision first)
+### D3. Every inquiry should appear under Companies — M, code ✅ built 2026-12-08, migration applied
 
 **Today:** the portal's Companies page reads **only the Salesforce archive**
 (`sf_company_directory`), so no GHL-era inquiry appears there. This is already
@@ -183,7 +189,14 @@ the Salesforce import. Each company carries a source label: **Salesforce** for
 the imported ones, **GoHighLevel** for any that came in through the new
 system.
 
-### D4. Reply notifications link back to the event — S, code + one GHL edit
+**Built 2026-12-08:** inquiries are grouped by a normalized company name, so
+several people from one company land under one company (Stephen's Bank of
+America note), and an inquiry from a company already in the archive is
+added to that Salesforce company. Migration
+`20261208100000_company_directory_ghl` applied 2026-12-08; the live site
+shows it once the code is pushed. 21 of the 29 inquiry events have a company stored.
+
+### D4. Reply notifications link back to the event — S, code + one GHL edit ✅ code built 2026-12-08
 
 **Today:** the Customer Replied webhook works now (7 rows in
 `ghl_contact_replies`). GHL's own notification to the coordinator links to
@@ -195,6 +208,13 @@ just the opportunity, because Customer Replied is a contact trigger and
 opportunity fields may not fill in there. Then Cathy adds
 `{{contact.event_link}}` to the notification email with "Reply from the
 portal, not this email." Log the new field in `ghl-custom-fields.md`.
+
+**Built 2026-12-08:** the inquiry webhook writes the link to the contact's
+`contact.event_link` field (found by key), and deleting an event clears it.
+The portal's own staff emails already linked to the event. The **Event Link**
+contact field was created in GHL 2026-12-08. The backfill wrote
+links to the 18 contacts that already had events (2026-12-08). Still to
+do: add `{{contact.event_link}}` to GHL's notification emails.
 
 ### D5. Fixing a mistyped inquiry email — S–M, code
 
@@ -217,12 +237,18 @@ opportunities with future dates (Dec 1, Jan 1, Mar 3, **Apr 11**, May 4,
 Jul 1), plus 16 still at Sent Proposal. The staging copy is three months old,
 so the real number is higher.
 
-### E0. Refresh the Salesforce pull — S
+### E0. Refresh the Salesforce pull — S ✅ ran 2026-12-04
 
 Run `scripts/sf-pull.ts` (incremental) for opportunities, accounts, contacts
 and documents. It reads from Salesforce and writes only to our staging tables.
 
-### E1. Step 1: show booked Salesforce events in the portal — M, code
+### E1. Step 1: show booked Salesforce events in the portal — M, code ✅ built 2026-12-04
+
+**Built:** a Pull and import button on Admin → SF Migration. A dry run on
+fresh data found 88 booked events (Dec 2026 – Sep 2027). Only 2 of the 7
+Salesforce owners have a GoHighLevel login (Sarah Pence, Danielle Maddox),
+so 63 events would come in unassigned. Not imported yet: it needs the
+migration applied and the new code live.
 
 - An import (admin button or script) creates one portal event per **won**
   Salesforce opportunity with a future date. It sets `inquiry_source =

@@ -8,6 +8,7 @@ import {
   startOfWeek,
 } from "date-fns";
 
+import type { CalendarDate } from "@/lib/admin/calendar-date-rules";
 import type { UpcomingAssignment } from "@/lib/admin/room-calendar";
 import {
   addDays,
@@ -16,6 +17,7 @@ import {
   venueDay,
 } from "@/lib/dates/event-dates";
 
+import { CalendarDateBand } from "./calendar-dates";
 import { EventDayChip, type EventDaySummary } from "./event-day-chip";
 
 // Month calendar for Coordinator Assignments. Server-rendered: month navigation
@@ -74,11 +76,15 @@ export function CoordinatorMonthCalendar({
   colorByCoordinator,
   month,
   coordinatorNameOf,
+  calendarDatesByDay,
 }: {
   assignments: UpcomingAssignment[];
   colorByCoordinator: Map<string, string>;
   month: Date;
   coordinatorNameOf: (assignment: UpcomingAssignment) => string;
+  // Festival/blackout dates covering each day (calendarDatesByDay), drawn
+  // as bands above the day's events; a blackout day is tinted too.
+  calendarDatesByDay?: Map<string, CalendarDate[]>;
 }) {
   const { start, end } = monthGridRange(month);
   const days = eachDayOfInterval({ start, end });
@@ -125,6 +131,8 @@ export function CoordinatorMonthCalendar({
           {days.map((day, index) => {
             const key = format(day, "yyyy-MM-dd");
             const items = byDay.get(key) ?? [];
+            const marked = calendarDatesByDay?.get(key) ?? [];
+            const blackout = marked.some((date) => date.kind === "blackout");
             const events = groupByEvent(items, day, colorByCoordinator, coordinatorNameOf);
             const inMonth = isSameMonth(day, month);
             const isToday = key === today;
@@ -135,7 +143,15 @@ export function CoordinatorMonthCalendar({
               <div
                 className={`min-h-28 p-1.5 ${lastColumn ? "" : "border-r"} ${
                   lastRow ? "" : "border-b"
-                } border-slate-200 ${inMonth ? "bg-white" : "bg-slate-50"}`}
+                } border-slate-200 ${
+                  blackout
+                    ? inMonth
+                      ? "bg-rose-50/60"
+                      : "bg-rose-50/30"
+                    : inMonth
+                      ? "bg-white"
+                      : "bg-slate-50"
+                }`}
                 key={key}
               >
                 <div className="flex items-center justify-between">
@@ -157,6 +173,9 @@ export function CoordinatorMonthCalendar({
                   ) : null}
                 </div>
                 <div className="mt-1 space-y-1">
+                  {marked.map((date) => (
+                    <CalendarDateBand date={date} key={date.id} />
+                  ))}
                   {events.map((summary) => (
                     <EventDayChip key={summary.key} summary={summary} />
                   ))}

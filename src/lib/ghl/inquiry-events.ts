@@ -1,3 +1,5 @@
+import { writeEventLinkToContact } from "@/lib/ghl/event-link";
+import { storeInquiryCompany } from "@/lib/ghl/event-sync";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
 import { writeEventIdBackToOpportunity } from "@/lib/ghl/opportunity-sync";
 import type { InquiryPayload } from "@/lib/ghl/types";
@@ -69,6 +71,9 @@ export async function createOrReuseInquiryEvent(
       existing.last_sync_status === "success"
         ? { ok: true as const }
         : await writeEventIdBackToOpportunity(existing);
+    if (existing.last_sync_status !== "success") {
+      await writeEventLinkToContact(existing);
+    }
 
     return {
       created: false,
@@ -117,7 +122,15 @@ export async function createOrReuseInquiryEvent(
     details: { ghl_opportunity_id: payload.ghl_opportunity_id },
   });
 
-  const writeBack = await writeEventIdBackToOpportunity(event);
+  const [writeBack] = await Promise.all([
+    writeEventIdBackToOpportunity(event),
+    // The event's staff page on the contact, for GHL's notification emails.
+    writeEventLinkToContact(event),
+    // The company, for the Companies page.
+    storeInquiryCompany(event).catch((error) =>
+      console.error("Storing the inquiry's company failed", error),
+    ),
+  ]);
 
   return { created: true, event, ghl_write_back: writeBackLabel(writeBack) };
 }

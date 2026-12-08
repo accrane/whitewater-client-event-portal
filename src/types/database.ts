@@ -153,7 +153,8 @@ export type Database = {
             Database["public"]["Enums"]["integration_status"] | null;
           last_sync_error: string | null;
           ghl_snapshot: Json;
-          inquiry_source: "form" | "phone";
+          inquiry_source: "form" | "phone" | "salesforce";
+          sf_opportunity_id: string | null;
           expedited: boolean;
           portal_hidden_cards: string[];
           meal_plan: Json;
@@ -180,7 +181,8 @@ export type Database = {
             Database["public"]["Enums"]["integration_status"] | null;
           last_sync_error?: string | null;
           ghl_snapshot?: Json;
-          inquiry_source?: "form" | "phone";
+          inquiry_source?: "form" | "phone" | "salesforce";
+          sf_opportunity_id?: string | null;
           expedited?: boolean;
           portal_hidden_cards?: string[];
           meal_plan?: Json;
@@ -599,6 +601,34 @@ export type Database = {
         };
         Update: Partial<
           Database["public"]["Tables"]["ghl_contact_replies"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      calendar_dates: {
+        Row: {
+          id: string;
+          title: string;
+          kind: "blackout" | "notice";
+          start_date: string;
+          end_date: string;
+          notes: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          title: string;
+          kind?: "blackout" | "notice";
+          start_date: string;
+          end_date: string;
+          notes?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["calendar_dates"]["Insert"]
         >;
         Relationships: [];
       };
@@ -1040,8 +1070,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      // Companies page list: Salesforce accounts plus GHL-only companies
+      // (migration 20261208100000_company_directory_ghl).
+      company_directory: {
+        Row: {
+          source: "salesforce" | "ghl";
+          id: string;
+          name: string | null;
+          type: string | null;
+          owner_name: string | null;
+          billing_city: string | null;
+          billing_state: string | null;
+          contact_count: number;
+          won_count: number;
+          upcoming_booked_count: number;
+          last_event_date: string | null;
+          next_event_date: string | null;
+          has_name_dupes: boolean;
+          ghl_inquiry_count: number;
+          latest_inquiry_at: string | null;
+          name_key: string | null;
+        };
+        Relationships: [];
+      };
+      company_ghl_inquiries: {
+        Row: {
+          event_id: string;
+          name_key: string;
+          company_name: string | null;
+          event_name: string | null;
+          event_date: string | null;
+          ghl_contact_id: string | null;
+          contact_name: string | null;
+          contact_email: string | null;
+          coordinator_name: string | null;
+          booked: boolean;
+          created_at: string;
+        };
+        Relationships: [];
+      };
     };
     Functions: {
+      company_name_key: {
+        Args: { name: string | null };
+        Returns: string | null;
+      };
       sf_booked_business_report: {
         Args: { range_start?: string | null; range_end?: string | null };
         Returns: Json;
@@ -1061,7 +1134,8 @@ export type Database = {
         | "GHL_TO_PORTAL"
         | "PORTAL_TO_GHL"
         | "PANDADOC_TO_PORTAL"
-        | "PORTAL_TO_PANDADOC";
+        | "PORTAL_TO_PANDADOC"
+        | "SALESFORCE_TO_PORTAL";
       // Text column with a check constraint, typed here as an enum for safety.
       event_contract_status:
         | "draft"

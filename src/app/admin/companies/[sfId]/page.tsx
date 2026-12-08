@@ -7,6 +7,7 @@ import { FlashBanner } from "@/components/admin/flash-banner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Icon } from "@/components/ui/icon";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
+import { GhlInquiriesSection } from "@/components/admin/company-ghl-inquiries";
 import {
   approveContactAction,
   excludeContactAction,
@@ -14,6 +15,8 @@ import {
 } from "@/app/admin/system/sf-migration/actions";
 import {
   getCompanyDetail,
+  type CompanyDirectoryRow,
+  type GhlInquiryRow,
   type SfAccountRow,
   type SfContactRow,
   type SfOpportunityRow,
@@ -24,8 +27,10 @@ import { pandaDocDocumentUrl } from "@/lib/pandadoc/documents";
 
 // Company detail: the Salesforce-account view their sales team is used to,
 // rebuilt on the app's own archive — header stats computed live from the
-// opportunity history, contacts, and the full booking timeline. Dollar
-// amounts are admin-only, matching the Opportunities page.
+// opportunity history, contacts, and the full booking timeline — plus the
+// GoHighLevel inquiries matched to the company by name. A company known only
+// from GoHighLevel inquiries (id "ghl:<name key>") gets a page of just those.
+// Dollar amounts are admin-only, matching the Opportunities page.
 
 const currency = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -90,10 +95,23 @@ export default async function CompanyDetailPage({
   const { user } = await requireAdminUser();
   const isAdmin = getUserRole(user) === "admin";
 
-  const { sfId } = await params;
+  const { sfId: rawId } = await params;
+  // Ids are Salesforce ids or "ghl:" plus letters, digits and spaces, so a
+  // "%" only ever comes from URL encoding.
+  const sfId = rawId.includes("%") ? decodeURIComponent(rawId) : rawId;
   const { notice, error } = await searchParams;
   const detail = await getCompanyDetail(sfId);
   if (!detail) notFound();
+
+  if (detail.kind === "ghl") {
+    return (
+      <GhlCompanyPage
+        inquiries={detail.ghlInquiries}
+        stats={detail.stats}
+        userEmail={user.email}
+      />
+    );
+  }
 
   const {
     account,
@@ -101,16 +119,23 @@ export default async function CompanyDetailPage({
     contacts,
     opportunities,
     documentsByOpportunity,
+    portalEventByOpportunity,
     duplicates,
+    ghlInquiries,
   } = detail;
 
   const wonValue = opportunities
     .filter((opp) => opp.is_won)
     .reduce((sum, opp) => sum + (opp.total_amount ?? opp.amount ?? 0), 0);
 
-  const meta = account.type ? (
-    <StatusBadge tone="neutral">{account.type}</StatusBadge>
-  ) : undefined;
+  const meta = (
+    <span className="flex flex-wrap items-center gap-2">
+      <StatusBadge tone="neutral">Salesforce</StatusBadge>
+      {account.type ? (
+        <StatusBadge tone="neutral">{account.type}</StatusBadge>
+      ) : null}
+    </span>
+  );
 
   return (
     <AdminShell
@@ -134,10 +159,10 @@ export default async function CompanyDetailPage({
           </p>
           <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
             {duplicates.map((dupe) => (
-              <li key={dupe.sf_id}>
+              <li key={dupe.id}>
                 <Link
                   className="font-semibold underline underline-offset-4 hover:text-amber-950"
-                  href={`/admin/companies/${dupe.sf_id}`}
+                  href={`/admin/companies/${encodeURIComponent(dupe.id)}`}
                 >
                   {dupe.name}
                 </Link>{" "}
@@ -154,7 +179,11 @@ export default async function CompanyDetailPage({
         className={`grid gap-4 md:grid-cols-2 ${isAdmin ? "xl:grid-cols-6" : "xl:grid-cols-5"}`}
       >
         <AdminStatCard
-          hint="Won opportunities, all time"
+          hint={
+            ghlInquiries.length > 0
+              ? "Won in Salesforce, plus signed in the portal"
+              : "Won opportunities, all time"
+          }
           label="Events booked"
           value={(stats?.won_count ?? 0).toLocaleString()}
         />
@@ -178,9 +207,13 @@ export default async function CompanyDetailPage({
           }
         />
         <AdminStatCard
-          hint="Contacts tied to this company"
+          hint={
+            ghlInquiries.length > 0
+              ? "Salesforce contacts plus GoHighLevel inquirers"
+              : "Contacts tied to this company"
+          }
           label="Contacts"
-          value={contacts.length.toLocaleString()}
+          value={(stats?.contact_count ?? contacts.length).toLocaleString()}
         />
         {isAdmin ? (
           <AdminStatCard
@@ -190,6 +223,13 @@ export default async function CompanyDetailPage({
           />
         ) : null}
       </section>
+
+      {ghlInquiries.length > 0 ? (
+        <GhlInquiriesSection
+          companyName={account.name}
+          inquiries={ghlInquiries}
+        />
+      ) : null}
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <section className="rounded-xl border border-slate-200 bg-white">
@@ -240,6 +280,7 @@ export default async function CompanyDetailPage({
                 <OpportunityRow
                   documents={documentsByOpportunity.get(opp.sf_id) ?? []}
                   isAdmin={isAdmin}
+                  portalEventId={portalEventByOpportunity.get(opp.sf_id) ?? null}
                   key={opp.sf_id}
                   opp={opp}
                 />
@@ -255,6 +296,62 @@ export default async function CompanyDetailPage({
           )}
         </section>
       </div>
+    </AdminShell>
+  );
+}
+
+// A company known only from GoHighLevel inquiries.
+function GhlCompanyPage({
+  stats,
+  inquiries,
+  userEmail,
+}: {
+  stats: CompanyDirectoryRow;
+  inquiries: GhlInquiryRow[];
+  userEmail: string | undefined;
+}) {
+  return (
+    <AdminShell
+      backHref="/admin/companies"
+      backLabel="Companies"
+      description="Known from inquiries sent through GoHighLevel. Not in the Salesforce archive."
+      meta={<StatusBadge tone="info">GoHighLevel</StatusBadge>}
+      title={stats.name || "(unnamed company)"}
+      userEmail={userEmail}
+    >
+      <section className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
+        <AdminStatCard
+          hint="Every stage, booked or not"
+          label="Inquiries"
+          value={stats.ghl_inquiry_count.toLocaleString()}
+        />
+        <AdminStatCard
+          hint="Events with a signed contract"
+          label="Events booked"
+          value={stats.won_count.toLocaleString()}
+        />
+        <AdminStatCard
+          hint="Booked events still to come"
+          label="Upcoming booked"
+          value={stats.upcoming_booked_count.toLocaleString()}
+        />
+        <AdminStatCard
+          hint="Most recent past booked event"
+          label="Last event"
+          value={stats.last_event_date ? formatDate(stats.last_event_date) : "—"}
+        />
+        <AdminStatCard
+          hint="Soonest upcoming booked event"
+          label="Next event"
+          value={stats.next_event_date ? formatDate(stats.next_event_date) : "—"}
+        />
+        <AdminStatCard
+          hint="People who sent the inquiries"
+          label="Contacts"
+          value={stats.contact_count.toLocaleString()}
+        />
+      </section>
+      <GhlInquiriesSection companyName={stats.name} inquiries={inquiries} />
     </AdminShell>
   );
 }
@@ -440,10 +537,12 @@ function OpportunityRow({
   opp,
   documents,
   isAdmin,
+  portalEventId,
 }: {
   opp: SfOpportunityRow;
   documents: SfPandaDocDocumentRow[];
   isAdmin: boolean;
+  portalEventId: string | null;
 }) {
   const date = opp.event_date ?? opp.close_date;
   const amount = opp.total_amount ?? opp.amount;
@@ -466,6 +565,14 @@ function OpportunityRow({
             ...facts,
           ].join(" · ")}
         </p>
+        {portalEventId ? (
+          <Link
+            className="text-sm font-semibold text-slate-700 underline-offset-2 hover:text-slate-950 hover:underline"
+            href={`/admin/events/${portalEventId}/steps`}
+          >
+            Open in the portal
+          </Link>
+        ) : null}
       </div>
       <StatusBadge tone={stageTones[opp.stage_name ?? ""] ?? "neutral"}>
         {opp.stage_name || "No stage"}

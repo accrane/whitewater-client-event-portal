@@ -62,7 +62,7 @@ export function OpportunityActionsMenu({
   contact: (InquiryContact & { id: string | null }) | null;
   inquiry: OpportunityInquiry;
   createdAt: string | null;
-  inquirySource: "form" | "phone" | null;
+  inquirySource: "form" | "phone" | "salesforce" | null;
   eventId: string | null;
   initialPause: FollowUpPauseSummary | null;
   currentStageKey: string;

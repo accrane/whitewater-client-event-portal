@@ -8,6 +8,7 @@ import {
   syncEventContracts,
 } from "@/lib/admin/contracts";
 import { getAdminEventById } from "@/lib/admin/events";
+import { syncEventFromGhl } from "@/lib/ghl/event-sync";
 import { getUserRole } from "@/lib/admin/users";
 import { formatEventDayHeading } from "@/lib/dates";
 import { eventDayList } from "@/lib/dates/event-dates";
@@ -39,7 +40,9 @@ export default async function AdminContractsPage({
     notFound();
   }
 
-  await syncEventContracts(eventId);
+  // The GHL refresh keeps the snapshot current for the contract tokens
+  // (company name, contact, date) when this tab is opened directly.
+  await Promise.all([syncEventFromGhl(eventId), syncEventContracts(eventId)]);
 
   const [allContracts, templateOptions] = await Promise.all([
     listEventContracts(eventId, { withSignedUrls: true }),

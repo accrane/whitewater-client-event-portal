@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { planContactAssignments } from "../../src/lib/ghl/contact-assignment.ts";
+import {
+  planContactAssignments,
+  planContactEventLinks,
+} from "../../src/lib/ghl/contact-assignment.ts";
 
 const opportunity = (overrides) => ({
   id: "opp",
@@ -54,4 +57,19 @@ test("an unassigned newer opportunity does not hide an older assigned one", () =
     opportunity({ id: "old", assignedTo: "u1", createdAt: "2026-01-01T00:00:00Z" }),
   ]);
   assert.deepEqual(plan, [{ contactId: "contact", ghlUserId: "u1", opportunityId: "old" }]);
+});
+
+test("event links: the open deal's event wins over a newer won one; no event, no link", () => {
+  const plan = planContactEventLinks([
+    { id: "won-new", contactId: "c1", assignedTo: null, status: "won", createdAt: "2026-11-01", eventId: "e-won" },
+    { id: "open-old", contactId: "c1", assignedTo: null, status: "open", createdAt: "2026-01-01", eventId: "e-open" },
+    { id: "no-event", contactId: "c2", assignedTo: "u1", status: "open", createdAt: "2026-11-01", eventId: null },
+    { id: "open-newer", contactId: "c3", assignedTo: null, status: "open", createdAt: "2026-10-01", eventId: "e3-new" },
+    { id: "open-older", contactId: "c3", assignedTo: null, status: "open", createdAt: "2026-02-01", eventId: "e3-old" },
+  ]);
+  const byContact = (a, b) => a.contactId.localeCompare(b.contactId);
+  assert.deepEqual(plan.sort(byContact), [
+    { contactId: "c1", eventId: "e-open", opportunityId: "open-old" },
+    { contactId: "c3", eventId: "e3-new", opportunityId: "open-newer" },
+  ]);
 });

@@ -10,17 +10,20 @@ import {
   listCompanyTypes,
   type CompanyDirectoryRow,
   type CompanySort,
+  type CompanySource,
   type CompanySortDir,
 } from "@/lib/admin/companies";
 import { requireAdminUser } from "@/lib/admin/users";
 
 // Companies directory: the app's permanent archive of booking history,
-// seeded from Salesforce (docs/developer-notes.md §2). Stats are computed
-// live from staged opportunities, replacing the Salesforce roll-up fields
-// that GHL has no equivalent for.
+// seeded from Salesforce, plus every company that has sent an inquiry
+// through GoHighLevel (docs/developer-notes.md §2). Each row says where the
+// company came from. Stats are computed live, replacing the Salesforce
+// roll-up fields that GHL has no equivalent for.
 
 const sortLabels: Record<CompanySort, string> = {
   recent: "Last event",
+  inquiry: "Latest inquiry",
   name: "Company name",
   type: "Type",
   bookings: "Events booked",
@@ -39,12 +42,22 @@ function parseDir(value: string | undefined): CompanySortDir | undefined {
   return value === "asc" || value === "desc" ? value : undefined;
 }
 
+function parseSource(value: string | undefined): CompanySource | undefined {
+  return value === "salesforce" || value === "ghl" ? value : undefined;
+}
+
+const sourceLabels: Record<CompanySource, string> = {
+  salesforce: "Salesforce",
+  ghl: "GoHighLevel",
+};
+
 // Query string for the current filters with a given sort/dir/page — shared
 // by the sortable column headers and pagination so every link keeps the
 // user's search context.
 function buildListHref({
   search,
   type,
+  source,
   bookedOnly,
   sort,
   dir,
@@ -52,6 +65,7 @@ function buildListHref({
 }: {
   search?: string;
   type?: string;
+  source?: CompanySource;
   bookedOnly: boolean;
   sort: CompanySort;
   dir?: CompanySortDir;
@@ -60,6 +74,7 @@ function buildListHref({
   const params = new URLSearchParams();
   if (search) params.set("q", search);
   if (type) params.set("type", type);
+  if (source) params.set("source", source);
   if (bookedOnly) params.set("booked", "1");
   if (sort !== "recent") params.set("sort", sort);
   if (dir) params.set("dir", dir);
@@ -72,6 +87,7 @@ type CompaniesPageProps = {
   searchParams: Promise<{
     q?: string;
     type?: string;
+    source?: string;
     booked?: string;
     sort?: string;
     dir?: string;
@@ -88,19 +104,20 @@ export default async function CompaniesPage({
   const params = await searchParams;
   const search = params.q?.trim() || undefined;
   const type = params.type || undefined;
+  const source = parseSource(params.source);
   const bookedOnly = params.booked === "1";
   const sort = parseSort(params.sort);
   const dir = parseDir(params.dir);
   const page = Math.max(1, Number(params.page) || 1);
 
   const [companyPage, types] = await Promise.all([
-    listCompanies({ search, type, bookedOnly, sort, dir, page }),
+    listCompanies({ search, type, source, bookedOnly, sort, dir, page }),
     listCompanyTypes(),
   ]);
 
   return (
     <AdminShell
-      description="Every company from the Salesforce archive with its contacts and booking history. Booking stats are computed live from the opportunity history — this directory outlives the Salesforce cutover."
+      description="Every company from the Salesforce archive, plus every company that has sent an inquiry through GoHighLevel, whatever its stage. Inquiries from a company already in the archive are added to it. Booking stats are computed live, so this directory outlives the Salesforce cutover."
       title="Companies"
       userEmail={user.email}
     >
@@ -135,6 +152,18 @@ export default async function CompaniesPage({
             </select>
           </label>
           <label className="grid gap-1 text-xs font-semibold text-slate-500">
+            Source
+            <select
+              className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-800"
+              defaultValue={source ?? ""}
+              name="source"
+            >
+              <option value="">All sources</option>
+              <option value="salesforce">{sourceLabels.salesforce}</option>
+              <option value="ghl">{sourceLabels.ghl}</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-xs font-semibold text-slate-500">
             Sort by
             <select
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-800"
@@ -164,7 +193,7 @@ export default async function CompaniesPage({
           >
             Filter
           </button>
-          {search || type || bookedOnly || sort !== "recent" || dir ? (
+          {search || type || source || bookedOnly || sort !== "recent" || dir ? (
             <Link
               className="pb-2 text-sm font-semibold text-slate-500 underline-offset-4 hover:underline"
               href="/admin/companies"
@@ -198,7 +227,7 @@ export default async function CompaniesPage({
                   align={column.align}
                   currentDir={dir}
                   currentSort={sort}
-                  filters={{ search, type, bookedOnly }}
+                  filters={{ search, type, source, bookedOnly }}
                   key={column.key}
                   label={column.label}
                   sortKey={column.key}
@@ -207,7 +236,7 @@ export default async function CompaniesPage({
             </div>
             <ul className="divide-y divide-slate-200">
               {companyPage.companies.map((company) => (
-                <CompanyRow company={company} key={company.sf_id} />
+                <CompanyRow company={company} key={company.id} />
               ))}
             </ul>
           </>
@@ -228,6 +257,7 @@ export default async function CompaniesPage({
             pageCount={companyPage.pageCount}
             search={search}
             sort={sort}
+            source={source}
             type={type}
           />
         ) : null}
@@ -241,19 +271,32 @@ function CompanyRow({ company }: { company: CompanyDirectoryRow }) {
     <li>
       <Link
         className="grid gap-1 px-5 py-4 transition hover:bg-slate-50 sm:grid-cols-[minmax(0,2fr)_minmax(0,1.2fr)_repeat(5,minmax(0,1fr))] sm:items-center sm:gap-4 sm:px-6"
-        href={`/admin/companies/${company.sf_id}`}
+        href={`/admin/companies/${encodeURIComponent(company.id)}`}
       >
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-950">
             <span className="truncate">{company.name || "(unnamed)"}</span>
+            <StatusBadge tone={company.source === "ghl" ? "info" : "neutral"}>
+              {sourceLabels[company.source]}
+            </StatusBadge>
             {company.has_name_dupes ? (
               <StatusBadge tone="warning">Possible duplicate</StatusBadge>
             ) : null}
           </p>
           <p className="truncate text-sm text-slate-600">
-            {[company.billing_city, company.billing_state]
+            {[
+              [company.billing_city, company.billing_state]
+                .filter(Boolean)
+                .join(", ") ||
+                (company.source === "ghl" ? null : "No location"),
+              company.ghl_inquiry_count > 0
+                ? `${company.ghl_inquiry_count.toLocaleString()} GoHighLevel inquir${
+                    company.ghl_inquiry_count === 1 ? "y" : "ies"
+                  }`
+                : null,
+            ]
               .filter(Boolean)
-              .join(", ") || "No location"}
+              .join(" · ")}
           </p>
         </div>
         <p className="min-w-0 text-sm text-slate-700">
@@ -309,7 +352,12 @@ function SortableHeader({
   align: "left" | "right";
   currentSort: CompanySort;
   currentDir?: CompanySortDir;
-  filters: { search?: string; type?: string; bookedOnly: boolean };
+  filters: {
+    search?: string;
+    type?: string;
+    source?: CompanySource;
+    bookedOnly: boolean;
+  };
 }) {
   const isActive = currentSort === sortKey;
   const effectiveDir = currentDir ?? defaultSortDir(currentSort);
@@ -339,6 +387,7 @@ function Pagination({
   pageCount,
   search,
   type,
+  source,
   bookedOnly,
   sort,
   dir,
@@ -347,12 +396,13 @@ function Pagination({
   pageCount: number;
   search?: string;
   type?: string;
+  source?: CompanySource;
   bookedOnly: boolean;
   sort: CompanySort;
   dir?: CompanySortDir;
 }) {
   const pageHref = (target: number) =>
-    buildListHref({ search, type, bookedOnly, sort, dir, page: target });
+    buildListHref({ search, type, source, bookedOnly, sort, dir, page: target });
 
   return (
     <nav

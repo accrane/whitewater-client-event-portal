@@ -7,6 +7,7 @@ import { ClientCardToggles } from "@/components/admin/client-card-toggles";
 import { EventTabs } from "@/components/admin/event-tabs";
 import { MealPlanEditor } from "@/components/admin/meal-plan-editor";
 import { ContactEditButton } from "@/components/admin/contact-edit-dialog";
+import { SalesforceEventSection } from "@/components/admin/salesforce-event-section";
 import { ContactConversationsButton } from "@/components/admin/contact-conversations";
 import { FollowUpPauseButton } from "@/components/admin/follow-up-pause-button";
 import { ContactNotesButton } from "@/components/admin/contact-notes";
@@ -349,12 +350,19 @@ export default async function AdminEventDetailPage({
           {event.inquirySource === "phone" ? (
             <StatusBadge tone="neutral">Phone inquiry</StatusBadge>
           ) : null}
+          {event.inquirySource === "salesforce" ? (
+            <StatusBadge tone="info">From Salesforce</StatusBadge>
+          ) : null}
         </>
       }
       title={event.eventName}
       userEmail={user.email}
     >
       {flashMessage ? <FlashBanner>{flashMessage}</FlashBanner> : null}
+
+      {event.salesforce && !event.ghlOpportunityId ? (
+        <SalesforceEventSection info={event.salesforce} isManager={isAdmin} />
+      ) : null}
 
       <div className="grid items-start gap-6 *:min-w-0 lg:grid-cols-2">
         <DetailSection id="event-summary" title="Event summary">

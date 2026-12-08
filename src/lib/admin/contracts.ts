@@ -336,8 +336,8 @@ export function buildContractTokens(
     "Client.LastName": recipient.lastName,
     "Client.Email": recipient.email,
     "Client.Phone": text(event.contactPhone),
-    // The event has no company field yet; blank keeps the template tidy.
-    "Account.Name": "",
+    // The client's company (blank when the inquiry gave none).
+    "Account.Name": text(event.companyName),
     Date__c: formatEventDates(event.eventDate, event.eventEndDate),
   };
 }

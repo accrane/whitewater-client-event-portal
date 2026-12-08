@@ -1,6 +1,9 @@
 export type GhlEventSnapshot = {
   eventName?: string;
   eventType?: string;
+  // The inquiry's Company/Organization Name (GHL opportunity field), or the
+  // contact's company when the field is blank. Fills PandaDoc's Account.Name.
+  companyName?: string;
   // First day: GHL's Date of Interest, synced both ways.
   eventDate?: string;
   // Last day of a multi-day event (absent for one day). App-only: GHL has

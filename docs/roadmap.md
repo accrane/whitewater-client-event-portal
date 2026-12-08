@@ -34,11 +34,10 @@ the client review as the switch approaches.
   "Salesforce Owner" today. Companies/bookings that originate in GHL should
   say "HighLevel Owner" instead — when GHL-era data joins the company
   directory, source the label from the record's origin.
-- **GHL-era bookings on company timelines**: append won GHL opportunities /
-  portal events to the same company Booking history (match on normalized
-  company name via the contact's `companyName`), so "last event" and
-  "events booked" stay live after cutover. Same for the Reports "Booked
-  business" section: union GHL-era won value with the Salesforce archive.
+- **GHL-era bookings on company timelines**: done for the Companies page
+  2026-12-08 (`company_directory` view, plan D3). Still open: the Reports
+  "Booked business" section should union GHL-era won value with the
+  Salesforce archive.
 - **Account dedupe**: Salesforce has duplicate accounts (e.g. three
   "Wells Fargo" rows splitting 36/7/1 booked opportunities). The company
   pages flag them; decide merge/primary before any account-level data goes
@@ -96,8 +95,7 @@ webhook is a later add-on. Questions for the Whitewater PandaDoc meeting
 - **Countersignature**: templates have an *Event Coordinator* role that the
   app doesn't assign (client signs only). Confirm that is acceptable, or
   whether a USNWC countersign is required.
-- **Template hygiene**: `Account.Name` is never filled (the app has no
-  company field); the Final Payment template's pricing columns were
+- **Template hygiene**: the Final Payment template's pricing columns were
   renamed ("Final Paymet"). Ask whether templates should be tidied or
   purpose-built for the portal (one Client role, one pricing table,
   `event.*`/`contract.*` tokens from the manual §5).

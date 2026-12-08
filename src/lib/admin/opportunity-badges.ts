@@ -38,7 +38,7 @@ export type OpportunityBadgeInput = {
   // Date of Interest, and the portal's last day for a multi-day event.
   eventDate: string | null;
   eventEndDate: string | null;
-  inquirySource: "form" | "phone" | null;
+  inquirySource: "form" | "phone" | "salesforce" | null;
   expedited: boolean;
   paused: boolean;
   contactTags: readonly string[];

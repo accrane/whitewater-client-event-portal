@@ -56,3 +56,37 @@ export function planContactAssignments(
     opportunityId: opportunity.id,
   }));
 }
+
+export type LinkableOpportunity = AssignableOpportunity & {
+  // The portal event made for this opportunity, if any.
+  eventId: string | null;
+};
+
+export type ContactEventLinkPlan = {
+  contactId: string;
+  eventId: string;
+  opportunityId: string;
+};
+
+// Which event each contact's Event Link should point to (see
+// src/lib/ghl/event-link.ts), by the same rule as the coordinator: the open
+// deal over a closed one, then the newest. Opportunities with no portal event
+// are left out.
+export function planContactEventLinks(
+  opportunities: LinkableOpportunity[],
+): ContactEventLinkPlan[] {
+  const winners = new Map<string, LinkableOpportunity>();
+
+  for (const opportunity of [...opportunities].sort(newerFirst)) {
+    const contactId = opportunity.contactId?.trim();
+    const eventId = opportunity.eventId?.trim();
+    if (!contactId || !eventId) continue;
+    if (!winners.has(contactId)) winners.set(contactId, opportunity);
+  }
+
+  return [...winners.entries()].map(([contactId, opportunity]) => ({
+    contactId,
+    eventId: opportunity.eventId!.trim(),
+    opportunityId: opportunity.id,
+  }));
+}

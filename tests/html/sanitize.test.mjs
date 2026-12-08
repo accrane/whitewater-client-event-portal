@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { sanitizeRichHtml } from "../../src/lib/html/sanitize.ts";
+import { sanitizeEmailHtml, sanitizeRichHtml } from "../../src/lib/html/sanitize.ts";
 
 test("formatting survives as real HTML, not escaped text", () => {
   const html =
@@ -75,4 +75,62 @@ test("output matches the browser's own serialization of the editor", () => {
 test("attribute values can't break out of their quotes", () => {
   const html = sanitizeRichHtml('<a href="https://x.test/?q=&quot;><script>alert(1)</script>">x</a>');
   assert.doesNotMatch(html, /<script/i);
+});
+
+test("email HTML keeps structure and drops fonts, colours and images", () => {
+  const html =
+    '<div style="font-family: Arial; color: red" class="x">Hi <b>Sam</b>,</div>' +
+    '<h2>Details</h2>' +
+    '<ul><li><span style="font-size: 20px">Rafting</span></li></ul>' +
+    '<p><font face="Comic Sans">Odd font</font> <img src="https://x/y.png"></p>' +
+    '<table><tr><td>cell</td></tr></table>';
+  assert.equal(
+    sanitizeEmailHtml(html),
+    "<p>Hi <b>Sam</b>,</p><p>Details</p><ul><li>Rafting</li></ul><p>Odd font </p><p>cell</p>",
+  );
+});
+
+test("email HTML keeps safe links only", () => {
+  assert.equal(
+    sanitizeEmailHtml('<a href="https://whitewater.org" target="_blank" style="color:blue">site</a>'),
+    '<a href="https://whitewater.org">site</a>',
+  );
+  assert.equal(
+    sanitizeEmailHtml('<a href="javascript:alert(1)">x</a> <a href="mailto:a@b.c">m</a>'),
+    '<a>x</a> <a href="mailto:a@b.c">m</a>',
+  );
+});
+
+test("email HTML removes scripts and empty paragraphs, keeps merge tags", () => {
+  assert.equal(
+    sanitizeEmailHtml("<script>alert(1)</script><p></p><p>Hi {{contact.first_name}}</p><p><br></p>"),
+    "<p>Hi {{contact.first_name}}</p><p><br></p>",
+  );
+  assert.equal(sanitizeEmailHtml(""), "");
+  assert.equal(sanitizeEmailHtml(null), "");
+});
+
+test("email HTML turns builder table cells into paragraphs", () => {
+  assert.equal(
+    sanitizeEmailHtml(
+      "<table><tr><td><p>Hello</p><p>There</p></td><td>Side</td></tr></table>",
+    ),
+    "<p>Hello</p><p>There</p><p>Side</p>",
+  );
+});
+
+test("email HTML unwraps single-paragraph list items and trailing breaks", () => {
+  assert.equal(
+    sanitizeEmailHtml(
+      "<ul><li><p>One</p></li><li><p>A</p><p>B</p></li></ul><p>Best regards,<br></p><p><br></p>",
+    ),
+    "<ul><li>One</li><li><p>A</p><p>B</p></li></ul><p>Best regards,</p><p><br></p>",
+  );
+});
+
+test("email HTML lifts a list out of the paragraph Chrome puts it in", () => {
+  assert.equal(
+    sanitizeEmailHtml("<p>Intro</p><p><ul><li><b>Second</b> line</li></ul></p>"),
+    "<p>Intro</p><ul><li><b>Second</b> line</li></ul>",
+  );
 });

@@ -8,6 +8,7 @@ import {
 } from "@/lib/ghl/coordinator-intro";
 import {
   htmlToText,
+  linkifyHtml,
   stripQuotedReply,
   textToEmailHtml,
   wrapEmailBody,
@@ -16,6 +17,7 @@ import { logIntegrationEvent } from "@/lib/ghl/integration-log";
 import { moveOpportunityToProposalSent } from "@/lib/ghl/opportunity-sync";
 import { hasProposalSnippet } from "@/lib/ghl/proposal-sent";
 import { appendEmailSignature } from "@/lib/ghl/snippet-merge-tags";
+import { sanitizeEmailHtml } from "@/lib/html/sanitize";
 
 // GHL Conversations API (message history + replies) for the admin event
 // page's conversations drawer. Conversations live per GHL contact, so the
@@ -253,8 +255,12 @@ async function listThreadEmails(
 export type SendConversationMessageInput = {
   contactId: string;
   channel: "Email" | "SMS";
-  // Plain-text message.
+  // Plain-text message: the whole of a text, and an email's fallback
+  // when there's no `html`.
   body: string;
+  // An email written in the drawer's formatting editor. Cleaned here
+  // (sanitizeEmailHtml) whatever the caller did. Ignored for SMS.
+  html?: string | null;
   subject?: string | null;
   // Email id of the message being replied to; keeps the client's inbox
   // thread intact. Dropped automatically if GHL rejects it.
@@ -298,7 +304,10 @@ export async function sendConversationMessage(
   const signed = input.channel === "Email" && Boolean(input.includeSignature);
   // The signature tag stays outside the wrapper: GHL's signature brings its
   // own formatting.
-  const html = wrapEmailBody(textToEmailHtml(input.body));
+  const formatted = input.html ? sanitizeEmailHtml(input.html) : "";
+  const html = wrapEmailBody(
+    formatted ? linkifyHtml(formatted) : textToEmailHtml(input.body),
+  );
 
   const emailFrom =
     input.channel === "Email" ? formatEmailFrom(input.sender ?? null) : null;

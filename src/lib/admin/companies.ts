@@ -1,14 +1,21 @@
+import { ghlCompanyKeyFromId } from "@/lib/admin/company-name";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 
-// Data access for the Companies directory (/admin/companies) — the app's
-// permanent archive of pre-GHL booking history (docs/developer-notes.md §2).
-// Stats come live from sf_opportunities via the sf_company_directory view,
-// not from the account's frozen Salesforce roll-up snapshots. All reads go
+// Data access for the Companies directory (/admin/companies): the Salesforce
+// archive of pre-GHL booking history plus every company that has sent an
+// inquiry through GoHighLevel (docs/developer-notes.md §2). Rows come from
+// the company_directory view: Salesforce accounts with live stats from
+// sf_opportunities (not the frozen Salesforce roll-ups), GHL inquiries
+// matched to them by company name, and GHL-only companies. All reads go
 // through the service role; pages guard with a signed-in portal user.
 
 export type CompanyDirectoryRow =
-  Database["public"]["Views"]["sf_company_directory"]["Row"];
+  Database["public"]["Views"]["company_directory"]["Row"];
+export type CompanySource = CompanyDirectoryRow["source"];
+export type GhlInquiryRow =
+  Database["public"]["Views"]["company_ghl_inquiries"]["Row"];
+type SfDirectoryRow = Database["public"]["Views"]["sf_company_directory"]["Row"];
 export type SfAccountRow = Database["public"]["Tables"]["sf_accounts"]["Row"];
 export type SfContactRow = Database["public"]["Tables"]["sf_contacts"]["Row"];
 export type SfOpportunityRow =
@@ -27,6 +34,7 @@ export type SfPandaDocDocumentRow = Pick<
 
 export const COMPANY_SORTS = [
   "recent",
+  "inquiry",
   "name",
   "type",
   "bookings",
@@ -44,6 +52,7 @@ const SORT_COLUMNS: Record<
   { column: string; defaultDir: CompanySortDir }
 > = {
   recent: { column: "last_event_date", defaultDir: "desc" },
+  inquiry: { column: "latest_inquiry_at", defaultDir: "desc" },
   name: { column: "name", defaultDir: "asc" },
   type: { column: "type", defaultDir: "asc" },
   bookings: { column: "won_count", defaultDir: "desc" },
@@ -66,6 +75,7 @@ function escapeLike(value: string): string {
 export type CompanyListFilters = {
   search?: string;
   type?: string;
+  source?: CompanySource;
   bookedOnly?: boolean;
   sort?: CompanySort;
   dir?: CompanySortDir;
@@ -79,22 +89,78 @@ export type CompanyListPage = {
   totalMatching: number;
 };
 
-export async function listCompanies({
-  search,
-  type,
-  bookedOnly,
-  sort = "recent",
-  dir,
-  page = 1,
-}: CompanyListFilters): Promise<CompanyListPage> {
+// Until migration 20261208100000_company_directory_ghl is applied the
+// company_directory view doesn't exist; the page then shows the Salesforce
+// archive alone, as it did before.
+function isMissingView(error: { code?: string; message: string }): boolean {
+  return (
+    error.code === "PGRST205" ||
+    error.code === "42P01" ||
+    /company_directory|company_ghl_inquiries|schema cache|does not exist/i.test(error.message)
+  );
+}
+
+function fromSalesforceRow(row: SfDirectoryRow): CompanyDirectoryRow {
+  return {
+    source: "salesforce",
+    id: row.sf_id,
+    name: row.name,
+    type: row.type,
+    owner_name: row.owner_name,
+    billing_city: row.billing_city,
+    billing_state: row.billing_state,
+    contact_count: row.contact_count,
+    won_count: row.won_count,
+    upcoming_booked_count: row.upcoming_booked_count,
+    last_event_date: row.last_event_date,
+    next_event_date: row.next_event_date,
+    has_name_dupes: row.has_name_dupes,
+    ghl_inquiry_count: 0,
+    latest_inquiry_at: null,
+    name_key: null,
+  };
+}
+
+export async function listCompanies(
+  filters: CompanyListFilters,
+): Promise<CompanyListPage> {
+  try {
+    return await listFrom("company_directory", filters);
+  } catch (error) {
+    if (!(error instanceof ViewMissingError)) throw error;
+    if (filters.source === "ghl") {
+      return { companies: [], page: 1, pageCount: 1, totalMatching: 0 };
+    }
+    return await listFrom("sf_company_directory", {
+      ...filters,
+      sort: filters.sort === "inquiry" ? "recent" : filters.sort,
+    });
+  }
+}
+
+class ViewMissingError extends Error {}
+
+async function listFrom(
+  view: "company_directory" | "sf_company_directory",
+  {
+    search,
+    type,
+    source,
+    bookedOnly,
+    sort = "recent",
+    dir,
+    page = 1,
+  }: CompanyListFilters,
+): Promise<CompanyListPage> {
   const supabase = createServiceRoleSupabaseClient();
 
-  let query = supabase
-    .from("sf_company_directory")
-    .select("*", { count: "exact" });
+  let query = supabase.from(view).select("*", { count: "exact" });
 
   if (search) query = query.ilike("name", `%${escapeLike(search)}%`);
   if (type) query = query.eq("type", type);
+  if (source && view === "company_directory") {
+    query = query.filter("source", "eq", source);
+  }
   if (bookedOnly) query = query.gt("won_count", 0);
 
   const { column, defaultDir } = SORT_COLUMNS[sort];
@@ -108,11 +174,19 @@ export async function listCompanies({
 
   const from = (page - 1) * PAGE_SIZE;
   const { data, count, error } = await query.range(from, from + PAGE_SIZE - 1);
-  if (error) throw new Error(`Could not list companies: ${error.message}`);
+  if (error) {
+    if (view === "company_directory" && isMissingView(error)) {
+      throw new ViewMissingError(error.message);
+    }
+    throw new Error(`Could not list companies: ${error.message}`);
+  }
 
   const totalMatching = count ?? 0;
   return {
-    companies: data,
+    companies:
+      view === "company_directory"
+        ? (data as CompanyDirectoryRow[])
+        : (data as SfDirectoryRow[]).map(fromSalesforceRow),
     page,
     pageCount: Math.max(1, Math.ceil(totalMatching / PAGE_SIZE)),
     totalMatching,
@@ -138,16 +212,72 @@ export async function listCompanyTypes(): Promise<string[]> {
   return [...types].sort((a, b) => a.localeCompare(b));
 }
 
-export type CompanyDetail = {
-  account: SfAccountRow;
-  stats: CompanyDirectoryRow | null;
-  contacts: SfContactRow[];
-  opportunities: SfOpportunityRow[];
-  /** PandaDoc documents from the archive, keyed by opportunity sf_id. */
-  documentsByOpportunity: Map<string, SfPandaDocDocumentRow[]>;
-  /** Other staged accounts sharing this account's name (case-insensitive). */
-  duplicates: CompanyDirectoryRow[];
-};
+export type CompanyDetail =
+  | {
+      kind: "salesforce";
+      account: SfAccountRow;
+      stats: CompanyDirectoryRow | null;
+      contacts: SfContactRow[];
+      opportunities: SfOpportunityRow[];
+      /** PandaDoc documents from the archive, keyed by opportunity sf_id. */
+      documentsByOpportunity: Map<string, SfPandaDocDocumentRow[]>;
+      /** Other staged accounts whose name matches this one. */
+      duplicates: CompanyDirectoryRow[];
+      /** Portal events imported from these opportunities, keyed by opportunity sf_id. */
+      portalEventByOpportunity: Map<string, string>;
+      /** GHL inquiries whose company name matches this account, newest first. */
+      ghlInquiries: GhlInquiryRow[];
+    }
+  | {
+      kind: "ghl";
+      stats: CompanyDirectoryRow;
+      ghlInquiries: GhlInquiryRow[];
+    };
+
+// GHL inquiries for one company name key, newest first. Fails soft (before
+// the migration, or on a read error) to none.
+async function loadGhlInquiries(
+  supabase: ReturnType<typeof createServiceRoleSupabaseClient>,
+  nameKey: string | null,
+): Promise<GhlInquiryRow[]> {
+  if (!nameKey) return [];
+  const { data, error } = await supabase
+    .from("company_ghl_inquiries")
+    .select("*")
+    .eq("name_key", nameKey)
+    .order("created_at", { ascending: false });
+  if (error) {
+    console.error("GHL inquiries for company lookup failed", error.message);
+    return [];
+  }
+  return data as GhlInquiryRow[];
+}
+
+// The combined directory row for one company, or the Salesforce-only row
+// before the migration.
+async function loadDirectoryRow(
+  supabase: ReturnType<typeof createServiceRoleSupabaseClient>,
+  id: string,
+): Promise<CompanyDirectoryRow | null> {
+  const { data, error } = await supabase
+    .from("company_directory")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+  if (!error) return (data as CompanyDirectoryRow | null) ?? null;
+  if (!isMissingView(error)) {
+    throw new Error(`Could not load stats: ${error.message}`);
+  }
+  const fallback = await supabase
+    .from("sf_company_directory")
+    .select("*")
+    .eq("sf_id", id)
+    .maybeSingle();
+  if (fallback.error) {
+    throw new Error(`Could not load stats: ${fallback.error.message}`);
+  }
+  return fallback.data ? fromSalesforceRow(fallback.data as SfDirectoryRow) : null;
+}
 
 // Opportunity history is rendered in full; cap defensively far above the
 // busiest account seen (Wells Fargo: 115).
@@ -196,10 +326,22 @@ async function loadDocumentsByOpportunity(
 }
 
 export async function getCompanyDetail(
-  sfId: string,
+  id: string,
 ): Promise<CompanyDetail | null> {
   const supabase = createServiceRoleSupabaseClient();
 
+  // A company known only from GHL inquiries.
+  if (ghlCompanyKeyFromId(id)) {
+    const stats = await loadDirectoryRow(supabase, id);
+    if (!stats) return null;
+    return {
+      kind: "ghl",
+      stats,
+      ghlInquiries: await loadGhlInquiries(supabase, stats.name_key),
+    };
+  }
+
+  const sfId = id;
   const { data: account, error: accountError } = await supabase
     .from("sf_accounts")
     .select("*")
@@ -210,12 +352,9 @@ export async function getCompanyDetail(
   }
   if (!account) return null;
 
-  const [stats, contacts, opportunities, duplicates] = await Promise.all([
-    supabase
-      .from("sf_company_directory")
-      .select("*")
-      .eq("sf_id", sfId)
-      .maybeSingle(),
+  const stats = await loadDirectoryRow(supabase, sfId);
+
+  const [contacts, opportunities, duplicates, ghlInquiries] = await Promise.all([
     supabase
       .from("sf_contacts")
       .select("*")
@@ -229,19 +368,10 @@ export async function getCompanyDetail(
       .order("event_date", { ascending: false, nullsFirst: false })
       .order("close_date", { ascending: false, nullsFirst: false })
       .limit(OPPORTUNITY_LIMIT),
-    account.name
-      ? supabase
-          .from("sf_company_directory")
-          .select("*")
-          .ilike("name", escapeLike(account.name))
-          .neq("sf_id", sfId)
-          .order("won_count", { ascending: false })
-      : Promise.resolve({ data: [], error: null }),
+    loadDuplicates(supabase, sfId, account.name, stats?.name_key ?? null),
+    loadGhlInquiries(supabase, stats?.name_key ?? null),
   ]);
 
-  if (stats.error) {
-    throw new Error(`Could not load stats: ${stats.error.message}`);
-  }
   if (contacts.error) {
     throw new Error(`Could not load contacts: ${contacts.error.message}`);
   }
@@ -250,21 +380,80 @@ export async function getCompanyDetail(
       `Could not load opportunities: ${opportunities.error.message}`,
     );
   }
-  if (duplicates.error) {
-    throw new Error(`Could not load duplicates: ${duplicates.error.message}`);
-  }
 
   const documentsByOpportunity = await loadDocumentsByOpportunity(
     supabase,
     opportunities.data.map((opp) => opp.sf_id),
   );
 
+  const portalEventByOpportunity = await loadPortalEventsByOpportunity(
+    supabase,
+    opportunities.data.map((opp) => opp.sf_id),
+  );
+
   return {
+    kind: "salesforce",
     account,
-    stats: stats.data,
+    stats,
     contacts: contacts.data,
     opportunities: opportunities.data,
     documentsByOpportunity,
-    duplicates: duplicates.data ?? [],
+    duplicates,
+    portalEventByOpportunity,
+    ghlInquiries,
   };
+}
+
+// Other Salesforce accounts that are the same company by name: matched by
+// the company name key once the migration is in, else case-insensitively.
+async function loadDuplicates(
+  supabase: ReturnType<typeof createServiceRoleSupabaseClient>,
+  sfId: string,
+  name: string | null,
+  nameKey: string | null,
+): Promise<CompanyDirectoryRow[]> {
+  if (nameKey) {
+    const { data, error } = await supabase
+      .from("company_directory")
+      .select("*")
+      .eq("source", "salesforce")
+      .eq("name_key", nameKey)
+      .neq("id", sfId)
+      .order("won_count", { ascending: false });
+    if (error) throw new Error(`Could not load duplicates: ${error.message}`);
+    return data as CompanyDirectoryRow[];
+  }
+  if (!name) return [];
+  const { data, error } = await supabase
+    .from("sf_company_directory")
+    .select("*")
+    .ilike("name", escapeLike(name))
+    .neq("sf_id", sfId)
+    .order("won_count", { ascending: false });
+  if (error) throw new Error(`Could not load duplicates: ${error.message}`);
+  return (data as SfDirectoryRow[]).map(fromSalesforceRow);
+}
+
+// Booked Salesforce events brought into the portal by the import, so the
+// booking history can link to them. A failed read (e.g. before the
+// salesforce events migration) just leaves the links off.
+async function loadPortalEventsByOpportunity(
+  supabase: ReturnType<typeof createServiceRoleSupabaseClient>,
+  opportunityIds: string[],
+): Promise<Map<string, string>> {
+  const byOpportunity = new Map<string, string>();
+  for (let i = 0; i < opportunityIds.length; i += DOCUMENT_LOOKUP_CHUNK) {
+    const { data, error } = await supabase
+      .from("events")
+      .select("id, sf_opportunity_id")
+      .in("sf_opportunity_id", opportunityIds.slice(i, i + DOCUMENT_LOOKUP_CHUNK));
+    if (error) {
+      console.error("Portal events for company lookup failed", error.message);
+      return byOpportunity;
+    }
+    for (const row of data as { id: string; sf_opportunity_id: string | null }[]) {
+      if (row.sf_opportunity_id) byOpportunity.set(row.sf_opportunity_id, row.id);
+    }
+  }
+  return byOpportunity;
 }

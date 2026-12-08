@@ -1,6 +1,6 @@
 # Portal Manual
 
-_Last updated: 2026-12-04._
+_Last updated: 2026-12-08._
 
 This is the working guide for the Whitewater event portal: what each screen
 is for, how an event moves from inquiry to event day, and what happens
@@ -198,15 +198,23 @@ Details**:
   land in the same conversation thread the sales team sees. Notes:
   - When the client replies to one of your emails, their reply shows up here
     as its own message (reopen the drawer to refresh). Only what they typed
-    is shown — the quoted copy of your email underneath is left out.
+    is shown — the quoted copy of your email underneath is left out. Their
+    spacing and lists come through as they wrote them, with answers they
+    indented under a question shown indented under it.
   - The Email/SMS picker starts on whichever channel the contact last used
     to reach us. A channel the contact has marked Do Not Disturb (or texted
     STOP to) is removed from the picker with a note saying why.
+  - **Emails are written in a small formatting editor**: bold, italic,
+    underline, bulleted and numbered lists, and links (the toolbar above the
+    box, or ⌘B / ⌘I / ⌘U / ⌘K). What you see in the box is what the client
+    gets. Text pasted from Word, Google Docs or a web page keeps its
+    paragraphs, lists, bold and links but takes the email's own font, so
+    every email looks the same; pictures and tables are left out. Texts
+    (SMS) stay plain, and an email you've started is kept if you switch to
+    SMS and back.
   - **Insert snippet** drops one of GHL's saved snippets into the message
-    as editable text, with the merge tags already filled in. Bullet lists
-    show as • lines and links as "text (address)", and they go out as real
-    lists and links; start a line with • or - to make a bullet of your own.
-    Sending a message with an **EC Welcome** snippet in it tags the contact
+    at your cursor, with its formatting (bold, lists, links) and the merge
+    tags already filled in, ready to edit. Sending a message with an **EC Welcome** snippet in it tags the contact
     `coordinator-intro-sent`, which starts GHL's Step 3 coordinator
     follow-up chase — so send the welcome email from here (or from GHL),
     never from your own mailbox. Likewise, sending a **Proposal** snippet
@@ -561,6 +569,37 @@ portal-only — nothing syncs to GHL or notifies the client.
   for rebooking outreach.
 - Past events stay in **Events** under its past filter.
 
+### Events booked in Salesforce
+
+Events booked before the move to GoHighLevel can be brought into the
+portal so they show up with everything else. A manager runs it from
+**Admin → SF Migration → Booked Salesforce events → Pull and import**.
+
+- It picks up every event that is **booked in Salesforce and dated today or
+  later**. Each one becomes a draft event marked **From Salesforce**, with
+  the event name, date, guest count and client contact from Salesforce.
+- The coordinator is the event's Salesforce owner, when that person has a
+  GoHighLevel login. Otherwise the event comes in **unassigned**, and a
+  manager picks the coordinator on the event page.
+- **Nothing is created in GoHighLevel and no client is emailed.** These
+  events have no GoHighLevel contact or deal yet, so Conversations, Notes
+  and Tasks aren't available on them.
+- The event page has a **From Salesforce** box: the Salesforce owner,
+  company, stage, venue, rental time, activities and the PandaDoc
+  documents (managers see the totals and can open them in PandaDoc).
+- On the **Coordinator Steps** tab, the welcome and the proposal steps
+  show as done in Salesforce. **Contract signed** and **First payment**
+  tick only when a PandaDoc document shows it. Everything after that stays
+  open: rooms, event details, launch, checklist, schedule and reminders.
+  Booked events usually still need a final headcount, the remaining balance
+  and catering, so work through the steps as usual. Rooms aren't booked by
+  the import; add them from Room bookings.
+- Running the import again adds new bookings and refreshes the Salesforce
+  box on events already here. Anything you changed in the portal stays. If
+  an event is no longer booked in Salesforce, its box turns red to say so.
+- The company's page in **Companies** links each imported booking to its
+  event (**Open in the portal**).
+
 ### Deleting an event (managers only)
 
 Deleting from the event page removes the event and everything attached
@@ -585,8 +624,8 @@ contact and opportunity are otherwise untouched.
 | **— Checklist** | The event's checklist. |
 | **— Schedule & Notes** | Event-day schedule grid and sectioned notes. |
 | **Contracts** | Every PandaDoc contract in one list. **Open** holds anything not yet signed, with contracts waiting for a manager's approval at the top and, for managers, an **Approve in PandaDoc** button that opens the document directly (coordinators see the status but no PandaDoc buttons); **History** holds signed, declined, and voided ones. Search by contract, event, or customer name; filter by coordinator (when viewing everyone), status, and event date. Click a **column heading** (Contract, Event date, Coordinator, Customer, Status, or Amount) to sort the list by it: click again to reverse it, and a third time to go back to the usual order. Sorting by **Status** keeps each status together — on Open, everything waiting for approval, then failed and draft ones, then awaiting signature, then viewed; on History, signed, then signed but unpaid, then declined, then voided. The sort stays on while you filter, search, or switch tabs. Managers see every event's contracts; coordinators start on their own and can switch with **Viewing** in the top bar. **Refresh statuses** re-reads every open contract from PandaDoc. |
-| **Room Calendar** | The reservation board; where events get rooms and coordinators. |
-| **Events Calendar** | Month calendar of assigned events, colored by coordinator (the same colors as on Opportunities). Managers see every coordinator's events, with legend chips to filter by coordinator; a coordinator starts on the events reserved in their name, with no legend, and can switch to everyone's (with the legend) or another coordinator's with **Viewing** in the top bar. Click a chip to see every room booked that day with times and held/booked status, and an **Open event** link. The legend chips show that month's workload. A **Columns** toggle shows the original one-column-per-coordinator view with a date range (one column for a coordinator). |
+| **Room Calendar** | The reservation board; where events get rooms and coordinators. Festival and blackout dates in the week or day you're looking at show in a red (blackout) or amber (heads-up) bar above the rooms. |
+| **Events Calendar** | Month calendar of assigned events, colored by coordinator (the same colors as on Opportunities). Managers see every coordinator's events, with legend chips to filter by coordinator; a coordinator starts on the events reserved in their name, with no legend, and can switch to everyone's (with the legend) or another coordinator's with **Viewing** in the top bar. Click a chip to see every room booked that day with times and held/booked status, and an **Open event** link. The legend chips show that month's workload. A **Columns** toggle shows the original one-column-per-coordinator view with a date range (one column for a coordinator). **Festival and blackout dates:** **Add festival or blackout date** marks days that aren't a client event, like Tuck Fest, with no opportunity behind them. Give it a name, the first and last day, optional notes, and a type: **Blackout** (don't book groups; the days are tinted red) or **Heads-up** (groups can still book; amber). It shows as a band on every day it covers, for everyone whoever's calendar they're viewing, and on the Room Calendar. Click a band to change or delete it. Anyone on staff can add them. They send no emails and don't block a booking on their own; they're there so nobody books into them by mistake. |
 | **Opportunities** | The GHL pipeline, one stage at a time. Managers see every opportunity; a coordinator starts on the ones assigned to them in GHL (the portal assigns the opportunity and the contact together when a coordinator is picked), on both the Pipeline and Won tabs — stage counts, new-reply dots and the coordinator row count only those — and can switch to everyone's or another coordinator's with **Viewing** in the top bar. An inquiry nobody has picked up yet only shows when viewing everyone. Layout: stage tabs with counts above that stage's cards, a search box that filters by name, contact, email, phone, or coordinator, and a filter row under the tabs for **coordinator** (including Unassigned), **group size** (a guest-count minimum and/or maximum), **event date** (from/to), and **group type** (the inquiry type). Filters and search combine, the tabs switch to per-stage match counts while any are active, and the choices stay in the page address so they survive switching stages. Every coordinator has a color of their own, the same one they have on the Events Calendar. Each card has a small tab above it with the coordinator's name in their color, and the color carries on down the card's left edge; unassigned cards have a grey **Unassigned** tab. Managers can click the name on the tab (or **Unassigned**) to assign or change the coordinator. The small pencil on the tab shows it can be clicked, and **Change coordinator** in the card's **Actions** menu does the same. Pick a name from the list and confirm. That updates the opportunity and the contact in GHL and emails the coordinator, the same as picking a coordinator when you reserve rooms. For coordinators the tab is just a label. Cards are in event-date order, soonest first (dates already passed come first; cards with no date come last). Above the cards, a row of names shows how many cards each coordinator has in that stage. Click a name to see only their cards, and the stage tabs then count their cards in every stage (click the name again to show everyone). Colors are handed out automatically: a new coordinator gets a color nobody else has, and nobody else's changes. Each card is titled with the group or event name (or the company when no group name was given) and shows the contact, company, event date, guest count, and group type. A **stage guide** explains what has happened and what to do next. Each card has two buttons along the bottom. **Conversations** opens the email and text thread. **Actions** opens a list where each choice says what it does: **View inquiry** (everything the contact put on the website form, or a coordinator recorded by phone), **Notes**, **Tasks**, **Edit contact details** (fix a mistyped name, email or phone), **Change coordinator** (managers), **Pause follow-ups** (or **Resume follow-ups**), **Move to stage**, and **Open event steps** once the event exists in the portal. **Move to stage** lists every other stage; pick one and confirm, and the card moves to that tab straight away. Some moves set things off, and the menu says so before you confirm: moving to **Proposal Sent** starts GHL's proposal follow-up chase (so only move it there once the client actually has the proposal), and moving to **Booked** only changes the stage (rooms are still booked by the contract's first payment). Moving to **Lost** asks for a reason — optional, but it's saved as a note on the contact in GHL so everyone can see why the deal ended. A column of status badges down the right side of each card shows what needs attention (see **Opportunities card badges** below). When a client writes in (email, text, chat), their card gets a blue **New reply** badge and a red dot on the conversations button, and the stage tab gets a red dot too, so you can see at a glance which stages have clients waiting. Opening that contact's conversations (or replying) clears it. In the conversations, links in emails and texts show as a small chip with the site's name instead of the full address. Click the chip to open the link in a new tab, or hover over it to see the whole address. The **Won** tab is the contact list for rebooking. |
 | **Manual** | This guide. Opens in a new tab from the **?** beside the theme switch. |
 
@@ -677,8 +716,8 @@ first. Hover one to see why it's there. A card with nothing to flag has none.
 | **Reports** | Timeframe-filtered event stats and charts, plus booked business from the Salesforce archive. No menu entry — direct link only. |
 | **Integration Logs** | Every exchange between the portal, GHL, and PandaDoc, success or failure. The first stop when "something didn't sync." |
 | **Settings** | Checklist and schedule templates that new events start from. Changes never touch events already set up. |
-| **Companies** | Company directory from the Salesforce archive: contacts, booking history, live booking stats. Past events list their PandaDoc documents (contract, additions, final payment) with each one's status; click one to open it in PandaDoc, where you need to be signed in. Dollar values are manager-only. |
-| **SF Migration** | Review Salesforce contacts staged for the move to GHL: pull, search, spot duplicates, approve or exclude. |
+| **Companies** | Every company from the Salesforce archive, plus every company that has sent an inquiry through GoHighLevel, whatever its stage. Each one is labelled **Salesforce** or **GoHighLevel**, and you can filter by either or sort by the latest inquiry. Inquiries are grouped by company name, so several people from one company land under one company, and a company already in the archive keeps its Salesforce page with its GoHighLevel inquiries added. Small differences don't matter ("Bank of America", "Bank of America Corp." and "bank of america, inc" are one company), but abbreviations do ("BofA" is a different one). An inquiry with no company name isn't listed. Each inquiry links to its event. Salesforce companies show contacts, booking history and live booking stats. Past events list their PandaDoc documents (contract, additions, final payment) with each one's status; click one to open it in PandaDoc, where you need to be signed in. Dollar values are manager-only. |
+| **SF Migration** | Review Salesforce contacts staged for the move to GHL: pull, search, spot duplicates, approve or exclude. **Booked Salesforce events** shows how many booked events are dated today or later and how many are already in the portal, with **Pull and import** to bring the rest in (see "Events booked in Salesforce"). |
 
 ### Whose work you're looking at (coordinators)
 
@@ -764,7 +803,9 @@ Payment, the wedding ones) work as they are. If you build a new one:
   contact's, coordinator's, and facilitator's name, email, and phone; and the
   contract's name, description, and subtotal. Templates built for the old
   Salesforce integration (Client first/last name, email, phone, Account
-  Name, Date) are filled too.
+  Name, Date) are filled too. Account Name is the client's company, as
+  they gave it on the inquiry (or the company on their GoHighLevel
+  contact). If the inquiry left it blank, it stays blank on the contract.
 - If the template has an **approval workflow**, contracts pause at
   *Awaiting PandaDoc approval* until a manager approves them in PandaDoc
   (the **Contracts** page lists them first, with a direct link). A

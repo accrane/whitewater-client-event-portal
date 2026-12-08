@@ -108,3 +108,23 @@ test("appendEmailSignature leaves a message that already places the tag", () => 
   const html = "<p>Thanks!</p><p>{{user.email_signature}}</p><p>P.S. Parking is free.</p>";
   assert.equal(appendEmailSignature(html), html);
 });
+
+test("html mode escapes filled values", () => {
+  const text = renderSnippetMergeTags(
+    "<p>Hi {{contact.first_name}} of {{contact.company_name}}</p>",
+    {
+      contact: {
+        name: "Sam <Lee>",
+        firstName: "Sam",
+        lastName: null,
+        email: null,
+        phone: null,
+        companyName: "Smith & Sons",
+      },
+      user: null,
+      event: null,
+    },
+    { html: true },
+  );
+  assert.equal(text, "<p>Hi Sam of Smith &amp; Sons</p>");
+});

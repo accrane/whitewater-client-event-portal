@@ -585,6 +585,9 @@ function UpcomingEventsSection({
                   {event.expedited ? (
                     <StatusBadge tone="danger">Expedited</StatusBadge>
                   ) : null}
+                  {event.inquirySource === "salesforce" ? (
+                    <StatusBadge tone="info">From Salesforce</StatusBadge>
+                  ) : null}
                   <StatusBadge tone="success">{todayLabel(event)}</StatusBadge>
                 </>
               }
@@ -606,6 +609,9 @@ function UpcomingEventsSection({
                 <>
                   {event.expedited ? (
                     <StatusBadge tone="danger">Expedited</StatusBadge>
+                  ) : null}
+                  {event.inquirySource === "salesforce" ? (
+                    <StatusBadge tone="info">From Salesforce</StatusBadge>
                   ) : null}
                   <span className="text-xs text-slate-500 tabular-nums">
                     {daysOut === 1 ? "Tomorrow" : `In ${daysOut} days`}
@@ -763,6 +769,9 @@ function ContractsSection({
                     <>
                       {event.expedited ? (
                         <StatusBadge tone="danger">Expedited</StatusBadge>
+                      ) : null}
+                      {event.inquirySource === "salesforce" ? (
+                        <StatusBadge tone="info">From Salesforce</StatusBadge>
                       ) : null}
                       <StatusBadge tone={deadlineCopy[state].tone}>
                       {deadlineCopy[state].label}

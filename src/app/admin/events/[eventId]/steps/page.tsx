@@ -92,6 +92,9 @@ export default async function AdminEventStepsPage({
           {event.inquirySource === "phone" ? (
             <StatusBadge tone="neutral">Phone inquiry</StatusBadge>
           ) : null}
+          {event.inquirySource === "salesforce" ? (
+            <StatusBadge tone="info">From Salesforce</StatusBadge>
+          ) : null}
         </>
       }
       title={event.eventName}

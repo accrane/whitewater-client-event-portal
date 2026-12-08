@@ -1,6 +1,7 @@
 import { isIsoDate, normalizeEventEnd } from "@/lib/dates/event-dates";
 import { fetchGhlContact, upsertFacilitatorContact } from "@/lib/ghl/contacts";
 import { listGhlCoordinatorUsers } from "@/lib/ghl/location-data";
+import { clearEventLinkFromContact } from "@/lib/ghl/event-link";
 import {
   assignOpportunityCoordinator,
   clearEventIdFromOpportunity,
@@ -23,12 +24,18 @@ import {
   buildVendorReviewCountsByEvent,
 } from "./vendor-submission-presenters";
 import type { Database, Json } from "@/types/database";
+import {
+  parseSalesforceInfo,
+  type SalesforceEventInfo,
+} from "@/lib/salesforce/event-import";
 
 type EventRow = Database["public"]["Tables"]["events"]["Row"];
 type ChecklistSectionRow =
   Database["public"]["Tables"]["event_checklist_sections"]["Row"];
 type VendorRow = Database["public"]["Tables"]["vendors"]["Row"];
 type UploadRow = Database["public"]["Tables"]["uploads"]["Row"];
+
+export type InquirySource = "form" | "phone" | "salesforce";
 
 export type AdminEventListItem = {
   id: string;
@@ -52,8 +59,9 @@ export type AdminEventListItem = {
   vendorReviewCount: number;
   createdAt: string;
   // "form" = website inquiry via the GHL webhook; "phone" = taken on the
-  // portal's New inquiry page.
-  inquirySource: "form" | "phone";
+  // portal's New inquiry page; "salesforce" = a booked Salesforce event
+  // brought in by the import (no GHL records until it is moved into GHL).
+  inquirySource: InquirySource;
   // Fast-track event (date inside two weeks, or ticked at intake).
   expedited: boolean;
 };
@@ -61,6 +69,10 @@ export type AdminEventListItem = {
 export type AdminEventDetail = AdminEventListItem & {
   ghlContactId: string | null;
   ghlOpportunityId: string | null;
+  // Imported from Salesforce: the opportunity it came from and what
+  // Salesforce knew (ghl_snapshot.salesforce). null for other events.
+  sfOpportunityId: string | null;
+  salesforce: SalesforceEventInfo | null;
   hasPortalTokenHash: boolean;
   publicExpiresAt: string | null;
   expiredAt: string | null;
@@ -90,6 +102,9 @@ export type AdminEventDetail = AdminEventListItem & {
   contactName: string | null;
   contactEmail: string | null;
   contactPhone: string | null;
+  // The client's company: the inquiry's Company/Organization Name, or the
+  // Salesforce account on an imported event.
+  companyName: string | null;
   // Client portal cards switched off for this event (keys from PORTAL_CARDS).
   hiddenPortalCards: PortalCardKey[];
   // Planned menu: meals with a time and the catering items under each.
@@ -398,7 +413,7 @@ export async function listAdminEventsByIds(
 
 export type EventFlags = {
   eventId: string;
-  inquirySource: "form" | "phone";
+  inquirySource: InquirySource;
   expedited: boolean;
   // Last day of a multi-day event (app-only; GHL holds just the first day).
   eventEndDate: string | null;
@@ -866,7 +881,7 @@ export async function deleteAdminEvent(eventId: string): Promise<void> {
 
   const { data, error } = await supabase
     .from("events")
-    .select("id, ghl_location_id, ghl_opportunity_id")
+    .select("id, ghl_location_id, ghl_opportunity_id, ghl_contact_id")
     .eq("id", eventId)
     .maybeSingle();
 
@@ -876,7 +891,7 @@ export async function deleteAdminEvent(eventId: string): Promise<void> {
 
   const event = data as Pick<
     EventRow,
-    "id" | "ghl_location_id" | "ghl_opportunity_id"
+    "id" | "ghl_location_id" | "ghl_opportunity_id" | "ghl_contact_id"
   > | null;
 
   if (!event) {
@@ -905,7 +920,10 @@ export async function deleteAdminEvent(eventId: string): Promise<void> {
 
   // Outcome is logged to integration_logs; a GHL failure here must not undo
   // the deletion.
-  await clearEventIdFromOpportunity(event);
+  await Promise.all([
+    clearEventIdFromOpportunity(event),
+    clearEventLinkFromContact(event),
+  ]);
 }
 
 export async function markEventUploadReviewed({
@@ -997,11 +1015,18 @@ function mapEventRowToListItem({
 
 function mapEventRowToDetail(row: EventRow): AdminEventDetail {
   const snapshot = parseGhlSnapshot(row.ghl_snapshot);
+  const salesforce = parseSalesforceInfo(
+    row.ghl_snapshot && typeof row.ghl_snapshot === "object" && !Array.isArray(row.ghl_snapshot)
+      ? (row.ghl_snapshot as Record<string, unknown>).salesforce
+      : null,
+  );
 
   return {
     ...mapEventRowToListItem({ row }),
     ghlContactId: row.ghl_contact_id,
     ghlOpportunityId: row.ghl_opportunity_id,
+    sfOpportunityId: row.sf_opportunity_id ?? null,
+    salesforce,
     hasPortalTokenHash: Boolean(row.client_portal_token_hash),
     publicExpiresAt: row.public_expires_at,
     expiredAt: row.expired_at,
@@ -1031,6 +1056,7 @@ function mapEventRowToDetail(row: EventRow): AdminEventDetail {
     contactName: snapshot.contact?.name ?? null,
     contactEmail: snapshot.contact?.email ?? null,
     contactPhone: snapshot.contact?.phone ?? null,
+    companyName: snapshot.companyName?.trim() || salesforce?.accountName || null,
     hiddenPortalCards: normalizeHiddenPortalCards(row.portal_hidden_cards),
     mealPlan: normalizeMealPlan(row.meal_plan),
   };
@@ -1118,6 +1144,7 @@ export function parseGhlSnapshot(snapshot: Json): GhlEventSnapshot {
   return {
     eventName: getString(raw.eventName),
     eventType: getString(raw.eventType),
+    companyName: getString(raw.companyName),
     eventDate: getString(raw.eventDate),
     eventEndDate: getString(raw.eventEndDate),
     arrivalTime: getString(raw.arrivalTime),

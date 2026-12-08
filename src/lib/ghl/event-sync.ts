@@ -5,6 +5,7 @@ import {
   findFieldNumber,
   findFieldString,
 } from "@/lib/ghl/field-values";
+import { INQUIRY_FIELD_IDS } from "@/lib/ghl/inquiry-fields";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
 import {
   fetchOpportunity,
@@ -99,6 +100,13 @@ export async function syncEventFromGhl(eventId: string): Promise<void> {
     ? await fetchGhlContact(opportunity.contactId)
     : null;
 
+  // The inquiry form's Company/Organization Name; the contact's company when
+  // the form left it blank.
+  const companyName =
+    findFieldString(opportunity.customFields, INQUIRY_FIELD_IDS.companyName) ??
+    contact?.companyName ??
+    null;
+
   const existingSnapshot =
     event.ghl_snapshot &&
     typeof event.ghl_snapshot === "object" &&
@@ -133,6 +141,7 @@ export async function syncEventFromGhl(eventId: string): Promise<void> {
       ? { eventName: (eventName ?? opportunity.name) as Json }
       : {}),
     ...(eventType ? { eventType } : {}),
+    ...(companyName ? { companyName } : {}),
     ...(eventDate ? { eventDate } : {}),
     ...(dateChanged && eventDate
       ? { eventEndDate: shiftedEventEnd(previousDate, previousEnd, eventDate) }
@@ -217,4 +226,37 @@ export async function syncEventFromGhl(eventId: string): Promise<void> {
       },
     }).catch(() => undefined);
   }
+}
+
+// Stores a new inquiry event's company (the opportunity's Company/
+// Organization Name, else the contact's company) so it shows on the Companies
+// page straight away instead of after someone opens the event. Touches only
+// ghl_snapshot.companyName, not the sync status the event-id write-back
+// relies on. Quiet: on any GHL problem the next full sync fills it in.
+export async function storeInquiryCompany(event: EventRow): Promise<void> {
+  if (!event.ghl_opportunity_id) return;
+  const opportunity = await fetchOpportunity(event.ghl_opportunity_id);
+  if (!opportunity) return;
+
+  let companyName = findFieldString(
+    opportunity.customFields,
+    INQUIRY_FIELD_IDS.companyName,
+  );
+  if (!companyName && opportunity.contactId) {
+    companyName = (await fetchGhlContact(opportunity.contactId))?.companyName ?? null;
+  }
+  if (!companyName) return;
+
+  const snapshot =
+    event.ghl_snapshot &&
+    typeof event.ghl_snapshot === "object" &&
+    !Array.isArray(event.ghl_snapshot)
+      ? (event.ghl_snapshot as Record<string, Json>)
+      : {};
+  const supabase = createServiceRoleSupabaseClient();
+  const { error } = await supabase
+    .from("events")
+    .update({ ghl_snapshot: { ...snapshot, companyName } } as never)
+    .eq("id", event.id);
+  if (error) console.error("Failed storing the inquiry's company", error.message);
 }

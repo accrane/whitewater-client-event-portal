@@ -124,6 +124,9 @@ export async function GET(
                 ? renderSnippetMergeTags(snippet.subject, mergeContext)
                 : null,
               body: renderSnippetMergeTags(snippet.body, mergeContext),
+              html: snippet.html
+                ? renderSnippetMergeTags(snippet.html, mergeContext, { html: true })
+                : null,
             })),
           }
         : snippets,

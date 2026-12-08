@@ -1,6 +1,6 @@
 # GHL custom fields the portal depends on
 
-_Last updated: 2026-09-29. Living log — add a row whenever the app starts
+_Last updated: 2026-12-08. Living log — add a row whenever the app starts
 reading or writing a GHL field, and create the field in GHL before shipping
 the feature that needs it._
 
@@ -44,6 +44,15 @@ The admin event detail page auto-syncs from GHL on load (`src/lib/ghl/event-sync
 resolving Date of Interest, Group/Event Name, and Inquiry Type **by field key** —
 renaming a field's key in GHL breaks the sync. Deleting an event from the admin
 page blanks its Event Planning App ID on the opportunity.
+
+## Contact fields
+
+| Field | Field ID | Key | How the portal uses it |
+| --- | --- | --- | --- |
+| Event Link | `L8qBIvkfgyAOBeiLGKJ7` | `contact.event_link` | App **writes** the event's staff page (`PORTAL_BASE_URL` + `/admin/events/<id>/steps`) when the inquiry webhook creates the event, so GHL's notifications to coordinators can link to it: Customer Replied is a contact trigger, where opportunity fields may not fill in. Use `{{contact.event_link}}`. A contact with several events holds the newest. Blanked on delete only while it still points at the deleted event. Found **by key** (single-line text; the display name can be anything). Created 2026-12-08 through the API (single-line text). If it is ever deleted, writes are skipped quietly. Backfill existing contacts with `scripts/backfill-event-links.ts`. |
+
+Opportunity-triggered workflows can also build the link without this field:
+`https://groupsales.whitewater.org/admin/events/{{opportunity.event_planning_app_id}}/steps`.
 
 ## Native GHL properties in use (no custom field needed)
 

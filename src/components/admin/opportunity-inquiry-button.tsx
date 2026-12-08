@@ -52,7 +52,7 @@ export function InquiryModal({
   contact: InquiryContact | null;
   inquiry: OpportunityInquiry;
   createdAt: string | null;
-  inquirySource: "form" | "phone" | null;
+  inquirySource: "form" | "phone" | "salesforce" | null;
   onClose: () => void;
 }) {
   useEffect(() => {
