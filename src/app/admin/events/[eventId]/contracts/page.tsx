@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { EventTabs } from "@/components/admin/event-tabs";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   getContractTemplateOptions,
   listEventContracts,
@@ -15,6 +16,7 @@ import { eventDayList } from "@/lib/dates/event-dates";
 import { requireStaffUser } from "@/lib/admin/session";
 
 import { defaultContractName } from "@/lib/contracts/shared";
+import { isSalesforceOnlyEvent } from "@/lib/salesforce/calendar-events";
 
 import { ContractsManager } from "./contracts-manager";
 
@@ -38,6 +40,27 @@ export default async function AdminContractsPage({
 
   if (!event) {
     notFound();
+  }
+
+  // A Salesforce event not yet in GHL: its contracts are in Salesforce (on
+  // Event Details), and a PandaDoc contract here needs a GHL contact. The
+  // tab is hidden; this covers the page's own address.
+  if (isSalesforceOnlyEvent(event)) {
+    return (
+      <AdminShell
+        actions={<EventTabs current="contracts" event={event} eventId={eventId} />}
+        backHref="/admin/events"
+        backLabel="Back to events"
+        eyebrow="Contracts"
+        title={event.eventName}
+        userEmail={user.email}
+      >
+        <EmptyState
+          description="This event was booked in Salesforce, and its contracts are listed on Event Details. New contracts can be made here once the event is moved into GoHighLevel."
+          title="Contracts are in Salesforce"
+        />
+      </AdminShell>
+    );
   }
 
   // The GHL refresh keeps the snapshot current for the contract tokens
@@ -69,7 +92,7 @@ export default async function AdminContractsPage({
 
   return (
     <AdminShell
-      actions={<EventTabs current="contracts" eventId={eventId} />}
+      actions={<EventTabs current="contracts" eventId={eventId} event={event} />}
       backHref="/admin/events"
       backLabel="Back to events"
       description="Create PandaDoc contracts with line items and terms. Clients review and sign inside their portal; every contract stays here for the life of the event."

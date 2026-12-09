@@ -30,7 +30,7 @@ export default async function AdminSchedulePage({
 
   return (
     <AdminShell
-      actions={<EventTabs current="schedule" eventId={eventId} />}
+      actions={<EventTabs current="schedule" eventId={eventId} event={event} />}
       backHref="/admin/events"
       backLabel="Back to events"
       description="Build the client-facing schedule as a timeline of tiles. Each tile has a title, description, and optional notes with images."

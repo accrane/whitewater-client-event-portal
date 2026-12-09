@@ -75,7 +75,7 @@ export default async function AdminEventStepsPage({
 
   return (
     <AdminShell
-      actions={<EventTabs current="steps" eventId={event.id} />}
+      actions={<EventTabs current="steps" eventId={event.id} event={event} />}
       backHref="/admin/events"
       backLabel="Back to events"
       description={[

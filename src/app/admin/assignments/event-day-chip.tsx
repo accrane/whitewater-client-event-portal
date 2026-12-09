@@ -32,12 +32,16 @@ export type EventDaySummary = {
   rooms: EventDayRoom[];
   // True only when every room is still just held.
   allHeld: boolean;
+  // An imported Salesforce event with no rooms booked yet: shown by its
+  // Salesforce rental time and facility instead of rooms.
+  salesforce?: { timeRange: string | null; facility: string | null };
 };
 
 export function EventDayChip({ summary }: { summary: EventDaySummary }) {
   const [open, setOpen] = useState(false);
-  const roomsLabel =
-    summary.rooms.length === 1
+  const roomsLabel = summary.salesforce
+    ? "Salesforce"
+    : summary.rooms.length === 1
       ? summary.rooms[0].roomName
       : `${summary.rooms.length} rooms`;
 
@@ -135,58 +139,87 @@ function EventSummaryDialog({
           </div>
         </header>
 
-        <div className="px-5 py-4">
-          <div className="flex items-baseline justify-between">
-            <h3 className="text-xs font-semibold text-slate-700">
-              {summary.rooms.length === 1
-                ? "1 room"
-                : `${summary.rooms.length} rooms`}
-            </h3>
-            {heldCount > 0 ? (
-              <p className="text-xs text-slate-500">
-                {heldCount === summary.rooms.length
-                  ? "All held, not yet booked"
-                  : `${heldCount} held`}
+        {summary.salesforce ? (
+          <SalesforceSummary salesforce={summary.salesforce} />
+        ) : (
+          <div className="px-5 py-4">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-xs font-semibold text-slate-700">
+                {summary.rooms.length === 1
+                  ? "1 room"
+                  : `${summary.rooms.length} rooms`}
+              </h3>
+              {heldCount > 0 ? (
+                <p className="text-xs text-slate-500">
+                  {heldCount === summary.rooms.length
+                    ? "All held, not yet booked"
+                    : `${heldCount} held`}
+                </p>
+              ) : null}
+            </div>
+            <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200">
+              {summary.rooms.map((room) => (
+                <li
+                  className="flex items-center gap-3 px-3 py-2 text-sm"
+                  key={room.id}
+                >
+                  <span
+                    aria-hidden
+                    className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: room.roomColor }}
+                  />
+                  <span className="min-w-0 flex-1 truncate font-medium text-slate-900">
+                    {room.roomName}
+                  </span>
+                  <span className="shrink-0 text-xs text-slate-500">
+                    {room.timeRange}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold ${
+                      room.status === "booked"
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-amber-50 text-amber-700"
+                    }`}
+                  >
+                    {room.status === "booked" ? "Booked" : "Held"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {!summary.eventId ? (
+              <p className="mt-3 text-xs text-slate-500">
+                This reservation isn&apos;t linked to a portal event yet. Link it
+                from the Room Calendar to open the event from here.
               </p>
             ) : null}
           </div>
-          <ul className="mt-2 divide-y divide-slate-100 rounded-lg border border-slate-200">
-            {summary.rooms.map((room) => (
-              <li
-                className="flex items-center gap-3 px-3 py-2 text-sm"
-                key={room.id}
-              >
-                <span
-                  aria-hidden
-                  className="h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: room.roomColor }}
-                />
-                <span className="min-w-0 flex-1 truncate font-medium text-slate-900">
-                  {room.roomName}
-                </span>
-                <span className="shrink-0 text-xs text-slate-500">
-                  {room.timeRange}
-                </span>
-                <span
-                  className={`shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-semibold ${
-                    room.status === "booked"
-                      ? "bg-emerald-50 text-emerald-700"
-                      : "bg-amber-50 text-amber-700"
-                  }`}
-                >
-                  {room.status === "booked" ? "Booked" : "Held"}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {!summary.eventId ? (
-            <p className="mt-3 text-xs text-slate-500">
-              This reservation isn&apos;t linked to a portal event yet. Link it
-              from the Room Calendar to open the event from here.
-            </p>
-          ) : null}
-        </div>
+        )}
       </div>
+    </div>
+  );
+}
+
+function SalesforceSummary({
+  salesforce,
+}: {
+  salesforce: NonNullable<EventDaySummary["salesforce"]>;
+}) {
+  return (
+    <div className="px-5 py-4">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        <dt className="text-slate-500">Rental time</dt>
+        <dd className="text-slate-900">
+          {salesforce.timeRange ?? "Not set in Salesforce"}
+        </dd>
+        <dt className="text-slate-500">Facility</dt>
+        <dd className="text-slate-900">
+          {salesforce.facility ?? "Not set in Salesforce"}
+        </dd>
+      </dl>
+      <p className="mt-3 text-xs text-slate-500">
+        Booked in Salesforce. No rooms are reserved for it on the Room
+        Calendar yet; once they are, the rooms show here instead.
+      </p>
     </div>
   );
 }

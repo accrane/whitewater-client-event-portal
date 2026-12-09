@@ -30,7 +30,7 @@ export default async function AdminChecklistPage({
 
   return (
     <AdminShell
-      actions={<EventTabs current="checklist" eventId={eventId} />}
+      actions={<EventTabs current="checklist" eventId={eventId} event={event} />}
       backHref="/admin/events"
       backLabel="Back to events"
       description="Build the client-facing checklist as FAQ-style sections. Each section has a title clients expand for details on what they need to do."

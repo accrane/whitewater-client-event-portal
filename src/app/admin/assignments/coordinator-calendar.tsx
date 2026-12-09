@@ -10,6 +10,7 @@ import {
 
 import type { CalendarDate } from "@/lib/admin/calendar-date-rules";
 import type { UpcomingAssignment } from "@/lib/admin/room-calendar";
+import type { SalesforceCalendarEvent } from "@/lib/salesforce/calendar-events";
 import {
   addDays,
   formatVenueTime,
@@ -43,6 +44,8 @@ export type CoordinatorSwatch = {
 
 // White text sits on it, so darker than the Opportunities board's grey.
 export const UNASSIGNED_COLOR = "#64748b";
+// The legend's name for events with no coordinator.
+export const UNASSIGNED_NAME = "Unassigned";
 
 // Grid bounds for a month: full weeks, Sunday first, so leading/trailing
 // days from the neighboring months fill the corners.
@@ -77,6 +80,7 @@ export function CoordinatorMonthCalendar({
   month,
   coordinatorNameOf,
   calendarDatesByDay,
+  salesforceByDay,
 }: {
   assignments: UpcomingAssignment[];
   colorByCoordinator: Map<string, string>;
@@ -85,6 +89,9 @@ export function CoordinatorMonthCalendar({
   // Festival/blackout dates covering each day (calendarDatesByDay), drawn
   // as bands above the day's events; a blackout day is tinted too.
   calendarDatesByDay?: Map<string, CalendarDate[]>;
+  // Imported Salesforce events with no rooms yet (salesforceEventsByDay),
+  // one chip per day they cover.
+  salesforceByDay?: Map<string, SalesforceCalendarEvent[]>;
 }) {
   const { start, end } = monthGridRange(month);
   const days = eachDayOfInterval({ start, end });
@@ -133,7 +140,16 @@ export function CoordinatorMonthCalendar({
             const items = byDay.get(key) ?? [];
             const marked = calendarDatesByDay?.get(key) ?? [];
             const blackout = marked.some((date) => date.kind === "blackout");
-            const events = groupByEvent(items, day, colorByCoordinator, coordinatorNameOf);
+            const events = [
+              ...groupByEvent(items, day, colorByCoordinator, coordinatorNameOf),
+              ...salesforceSummaries(
+                salesforceByDay?.get(key) ?? [],
+                day,
+                colorByCoordinator,
+              ),
+            ]
+              .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+              .map(({ summary }) => summary);
             const inMonth = isSameMonth(day, month);
             const isToday = key === today;
             const lastColumn = index % 7 === 6;
@@ -198,7 +214,7 @@ function groupByEvent(
   day: Date,
   colorByCoordinator: Map<string, string>,
   coordinatorNameOf: (assignment: UpcomingAssignment) => string,
-): EventDaySummary[] {
+): { sortKey: string; summary: EventDaySummary }[] {
   const groups = new Map<string, { summary: EventDaySummary; rows: UpcomingAssignment[] }>();
 
   for (const assignment of items) {
@@ -235,20 +251,56 @@ function groupByEvent(
     const startsToday =
       venueDay(earliest.start_datetime) === format(day, "yyyy-MM-dd");
     return {
-      ...summary,
-      timeLabel: startsToday
-        ? formatVenueTime(earliest.start_datetime)
-        : "cont.",
-      allHeld: rows.every((row) => row.status === "held"),
-      rooms: rows
-        .map((row) => ({
-          id: row.id,
-          roomName: row.rooms?.name ?? "No room",
-          roomColor: row.rooms?.color ?? "#64748b",
-          timeRange: formatVenueTimeRange(row.start_datetime, row.end_datetime),
-          status: row.status,
-        }))
-        .sort((a, b) => a.roomName.localeCompare(b.roomName)),
+      // A day's chips run by start time; one carried over from the day
+      // before ("cont.") comes first.
+      sortKey: startsToday ? earliest.start_datetime : "",
+      summary: {
+        ...summary,
+        timeLabel: startsToday
+          ? formatVenueTime(earliest.start_datetime)
+          : "cont.",
+        allHeld: rows.every((row) => row.status === "held"),
+        rooms: rows
+          .map((row) => ({
+            id: row.id,
+            roomName: row.rooms?.name ?? "No room",
+            roomColor: row.rooms?.color ?? "#64748b",
+            timeRange: formatVenueTimeRange(row.start_datetime, row.end_datetime),
+            status: row.status,
+          }))
+          .sort((a, b) => a.roomName.localeCompare(b.roomName)),
+      },
+    };
+  });
+}
+
+// Imported Salesforce events on one day. No rooms: the chip says
+// "Salesforce" and its pop-up shows the rental time and facility. One
+// without rental times sorts first, like an all-day event.
+function salesforceSummaries(
+  events: readonly SalesforceCalendarEvent[],
+  day: Date,
+  colorByCoordinator: Map<string, string>,
+): { sortKey: string; summary: EventDaySummary }[] {
+  const key = format(day, "yyyy-MM-dd");
+  return events.map((event) => {
+    const coordinatorName = event.coordinatorName ?? UNASSIGNED_NAME;
+    const firstDay = key === event.firstDay;
+    return {
+      sortKey: firstDay && event.startsAt ? event.startsAt : "",
+      summary: {
+        key: `salesforce:${event.eventId}|${key}`,
+        title: event.title,
+        coordinatorName,
+        color: colorByCoordinator.get(coordinatorName) ?? UNASSIGNED_COLOR,
+        eventId: event.eventId,
+        clientName: event.clientName,
+        dateLabel: format(day, "EEEE, MMM d, yyyy"),
+        timeLabel: firstDay ? (event.startTime ?? "") : "cont.",
+        rooms: [],
+        allHeld: false,
+        salesforce: { timeRange: event.timeRange, facility: event.facility },
+      },
     };
   });
 }

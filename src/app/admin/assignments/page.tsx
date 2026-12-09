@@ -10,6 +10,11 @@ import {
 } from "@/lib/admin/room-calendar";
 import { calendarDatesByDay } from "@/lib/admin/calendar-date-rules";
 import { listCalendarDates } from "@/lib/admin/calendar-dates";
+import { listSalesforceCalendarEvents } from "@/lib/admin/salesforce-calendar";
+import {
+  salesforceEventsByDay,
+  type SalesforceCalendarEvent,
+} from "@/lib/salesforce/calendar-events";
 import { pickCoordinatorColor } from "@/lib/admin/coordinator-color-rules";
 import { getCoordinatorColors } from "@/lib/admin/coordinator-colors";
 import {
@@ -40,10 +45,19 @@ import {
   parseMonthParam,
   CoordinatorMonthCalendar,
   UNASSIGNED_COLOR,
+  UNASSIGNED_NAME,
   venueToday,
 } from "./coordinator-calendar";
 
-const UNASSIGNED = "Unassigned";
+const UNASSIGNED = UNASSIGNED_NAME;
+
+// An imported Salesforce event with no rooms yet, carrying its coordinator
+// the way a reservation does so the same filters apply.
+type SalesforceItem = SalesforceCalendarEvent & { coordinator_name: string | null };
+
+function salesforceItems(events: SalesforceCalendarEvent[]): SalesforceItem[] {
+  return events.map((event) => ({ ...event, coordinator_name: event.coordinatorName }));
+}
 
 // Accept only YYYY-MM-DD values from the query string; anything else is
 // treated as unset.
@@ -51,11 +65,11 @@ function parseDateParam(value: string | undefined): string | null {
   return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
 
-function groupByCoordinator(
+function groupByCoordinator<T extends { coordinator_name: string | null }>(
   coordinatorNames: string[],
-  assignments: UpcomingAssignment[],
+  assignments: T[],
 ) {
-  const groups = new Map<string, UpcomingAssignment[]>(
+  const groups = new Map<string, T[]>(
     coordinatorNames.map((name) => [name, []]),
   );
 
@@ -152,9 +166,35 @@ function AssignmentCard({ assignment }: { assignment: UpcomingAssignment }) {
   );
 }
 
-function coordinatorNameOf(assignment: UpcomingAssignment): string {
+// A Columns-view card for an imported Salesforce event: no room, so it
+// shows the Salesforce rental time and facility on a neutral card.
+function SalesforceEventCard({ event }: { event: SalesforceCalendarEvent }) {
+  return (
+    <Link
+      className="block rounded-xl border-2 border-slate-300 bg-slate-50 px-3 py-2.5 transition hover:border-slate-400"
+      href={`/admin/events/${event.eventId}/steps`}
+      title={`${event.title} (booked in Salesforce)`}
+    >
+      <p className="truncate text-sm font-semibold text-slate-900">{event.title}</p>
+      <p className="mt-0.5 text-xs text-slate-600">
+        {formatDayLabelWithYear(event.firstDay)}
+        {event.startTime ? ` · ${event.startTime}` : ""}
+      </p>
+      <p className="text-xs font-medium text-slate-500">
+        Salesforce · {event.facility ?? "no rooms yet"}
+      </p>
+    </Link>
+  );
+}
+
+function coordinatorNameOf(assignment: { coordinator_name: string | null }): string {
   return assignment.coordinator_name?.trim() || UNASSIGNED;
 }
+
+const CHIP_KEY =
+  "Faded chips are held rooms; solid chips are confirmed bookings. Chips marked Salesforce are events booked in Salesforce that have no rooms reserved yet.";
+const CARD_KEY =
+  "Faded cards are held rooms; solid cards are confirmed bookings. Grey Salesforce cards are events booked in Salesforce that have no rooms reserved yet.";
 
 type AdminAssignmentsPageProps = {
   searchParams: Promise<{
@@ -183,11 +223,11 @@ export default async function AdminAssignmentsPage({
       description={
         everyone
           ? view === "calendar"
-            ? "Every coordinator's assigned events on one month calendar, colored by coordinator. Faded chips are held rooms; solid chips are confirmed bookings."
-            : "Every coordinator with their upcoming assigned events, side by side, so it's easy to spot anyone carrying too many at once. Faded cards are held rooms; solid cards are confirmed bookings."
+            ? `Every coordinator's assigned events on one month calendar, colored by coordinator. ${CHIP_KEY}`
+            : `Every coordinator with their upcoming assigned events, side by side, so it's easy to spot anyone carrying too many at once. ${CARD_KEY}`
           : view === "calendar"
-            ? `${viewer.whose} assigned events on a month calendar. Faded chips are held rooms; solid chips are confirmed bookings.`
-            : `${viewer.whose} upcoming assigned events in one column. Faded cards are held rooms; solid cards are confirmed bookings.`
+            ? `${viewer.whose} assigned events on a month calendar. ${CHIP_KEY}`
+            : `${viewer.whose} upcoming assigned events in one column. ${CARD_KEY}`
       }
       title="Events Calendar"
       userEmail={user.email}
@@ -268,12 +308,14 @@ async function CalendarView({
   const gridFrom = format(start, "yyyy-MM-dd");
   const gridTo = format(end, "yyyy-MM-dd");
   // Festival/blackout dates show for everyone, whoever's calendar this is.
-  const [allGhlUsers, allAssignments, calendarDates] = await Promise.all([
+  const [allGhlUsers, allAssignments, calendarDates, allSalesforce] = await Promise.all([
     listGhlUsers(),
     listUpcomingAssignments({ from: gridFrom, to: gridTo }),
     listCalendarDates({ from: gridFrom, to: gridTo }),
+    listSalesforceCalendarEvents({ from: gridFrom, to: gridTo }),
   ]);
   const assignments = assignmentsVisibleTo(allAssignments, viewer);
+  const salesforce = assignmentsVisibleTo(salesforceItems(allSalesforce), viewer);
 
   // Coordinator order: GHL staff coordinators first, then anyone else who still
   // has assignments this month, then Unassigned. Colors are each
@@ -284,7 +326,7 @@ async function CalendarView({
   const coordinatorNames = viewer.everyone
     ? [...ghlUsers.map((u) => u.name)]
     : [viewer.me?.name ?? UNASSIGNED];
-  for (const assignment of assignments) {
+  for (const assignment of [...assignments, ...salesforce]) {
     const name = coordinatorNameOf(assignment);
     if (name !== UNASSIGNED && !coordinatorNames.includes(name)) {
       coordinatorNames.push(name);
@@ -308,7 +350,7 @@ async function CalendarView({
   colorByCoordinator.set(UNASSIGNED, UNASSIGNED_COLOR);
 
   const countByCoordinator = new Map<string, number>();
-  for (const assignment of assignments) {
+  for (const assignment of [...assignments, ...salesforce]) {
     const name = coordinatorNameOf(assignment);
     countByCoordinator.set(name, (countByCoordinator.get(name) ?? 0) + 1);
   }
@@ -329,6 +371,12 @@ async function CalendarView({
       : assignments.filter((assignment) =>
           selected.has(coordinatorNameOf(assignment)),
         );
+  const visibleSalesforce =
+    selected.size === 0
+      ? salesforce
+      : salesforce.filter((event) => selected.has(coordinatorNameOf(event)));
+  const total = assignments.length + salesforce.length;
+  const shown = visible.length + visibleSalesforce.length;
 
   const hrefFor = (nextMonth: Date, nextSelected: Set<string>) => {
     const query = new URLSearchParams();
@@ -392,9 +440,9 @@ async function CalendarView({
       ) : !viewer.everyone ? (
         // One coordinator: no legend to filter by, just the month's count.
         <p className="text-xs text-slate-500">
-          {assignments.length === 0
+          {total === 0
             ? `No assigned events in ${format(month, "MMMM")}.`
-            : `${assignments.length} event${assignments.length === 1 ? "" : "s"} in ${format(month, "MMMM")}.`}
+            : `${total} event${total === 1 ? "" : "s"} in ${format(month, "MMMM")}.`}
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
@@ -450,11 +498,11 @@ async function CalendarView({
             );
           })}
           <p className="w-full text-xs text-slate-500 sm:ml-auto sm:w-auto">
-            {assignments.length === 0
+            {total === 0
               ? `No assigned events in ${format(month, "MMMM")}.`
               : selected.size === 0
-                ? `${assignments.length} event${assignments.length === 1 ? "" : "s"} in ${format(month, "MMMM")}.`
-                : `${visible.length} of ${assignments.length} events shown.`}
+                ? `${total} event${total === 1 ? "" : "s"} in ${format(month, "MMMM")}.`
+                : `${shown} of ${total} events shown.`}
           </p>
         </div>
       )}
@@ -465,6 +513,7 @@ async function CalendarView({
         month={month}
         coordinatorNameOf={coordinatorNameOf}
         calendarDatesByDay={calendarDatesByDay(calendarDates.dates, gridFrom, gridTo)}
+        salesforceByDay={salesforceEventsByDay(visibleSalesforce, gridFrom, gridTo)}
       />
     </>
   );
@@ -490,6 +539,31 @@ function ChevronIcon({ direction }: { direction: "left" | "right" }) {
   );
 }
 
+type ColumnItem =
+  | {
+      kind: "reservation";
+      id: string;
+      sortKey: string;
+      coordinator_name: string | null;
+      assignment: UpcomingAssignment;
+    }
+  | {
+      kind: "salesforce";
+      id: string;
+      sortKey: string;
+      coordinator_name: string | null;
+      event: SalesforceItem;
+    };
+
+// Reservation starts are stored instants, a Salesforce event's a rental
+// start or just its day; compare them as UTC instants, a bare day as its
+// venue midnight (05:00 UTC is close enough to order a day's events).
+function sortInstant(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return `${value}T05:00:00.000Z`;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : value;
+}
+
 // One column per coordinator: the original workload comparison, kept behind
 // the Columns toggle.
 async function ColumnsView({
@@ -509,21 +583,38 @@ async function ColumnsView({
   // groupByCoordinator. A coordinator gets their one column.
   // Festival/blackout dates in the chosen range, or the coming year.
   const today = venueDay(new Date());
-  const [ghlUsers, allAssignments, calendarDates] = await Promise.all([
+  const [ghlUsers, allAssignments, calendarDates, allSalesforce] = await Promise.all([
     viewer.everyone ? listGhlCoordinatorUsers() : Promise.resolve([]),
     listUpcomingAssignments({ from, to }),
     listCalendarDates({
       from: from ?? today,
       to: to ?? addDays(from ?? today, 365),
     }),
+    listSalesforceCalendarEvents({ from: from ?? today, to }),
   ]);
-  const assignments = assignmentsVisibleTo(allAssignments, viewer);
+  // Reservations and Salesforce events in one list per column, by start.
+  const items: ColumnItem[] = [
+    ...assignmentsVisibleTo(allAssignments, viewer).map((assignment) => ({
+      kind: "reservation" as const,
+      id: assignment.id,
+      sortKey: assignment.start_datetime,
+      coordinator_name: assignment.coordinator_name,
+      assignment,
+    })),
+    ...assignmentsVisibleTo(salesforceItems(allSalesforce), viewer).map((event) => ({
+      kind: "salesforce" as const,
+      id: `salesforce:${event.eventId}`,
+      sortKey: event.startsAt ?? event.firstDay,
+      coordinator_name: event.coordinator_name,
+      event,
+    })),
+  ].sort((a, b) => sortInstant(a.sortKey).localeCompare(sortInstant(b.sortKey)));
 
   const groups = groupByCoordinator(
     viewer.everyone
       ? [...ghlUsers.map((u) => u.name), UNASSIGNED]
       : [viewer.me?.name ?? UNASSIGNED],
-    assignments,
+    items,
   );
 
   return (
@@ -603,12 +694,13 @@ async function ColumnsView({
                     {hasRange ? "No events in this range." : "No upcoming events."}
                   </p>
                 ) : (
-                  items.map((assignment) => (
-                    <AssignmentCard
-                      assignment={assignment}
-                      key={assignment.id}
-                    />
-                  ))
+                  items.map((item) =>
+                    item.kind === "reservation" ? (
+                      <AssignmentCard assignment={item.assignment} key={item.id} />
+                    ) : (
+                      <SalesforceEventCard event={item.event} key={item.id} />
+                    ),
+                  )
                 )}
               </div>
             </div>

@@ -266,6 +266,9 @@ migration applied and the new code live.
 - Calendar: these events have no room blocks. Either coordinators add rooms
   by hand (the team said they have time now), or the strip from B3 shows
   them. See question 2.
+  ✅ Built 2026-12-09: they show on the Events Calendar by date (and
+  Salesforce rental time when set) until rooms are booked; the Contracts
+  tab is hidden on them until they're moved into GHL.
 
 ### E2. Step 2: move a selected event fully into the system — M, code
 
@@ -296,9 +299,10 @@ From there it's a normal event: drawer, steps and launch portal.
 
 1. ~~**Companies (D3):** portal or GHL?~~ Answered: the portal's page, with
    Salesforce / GoHighLevel labels.
-2. **Salesforce events on the calendar (E1):** should imported events wait
+2. ~~**Salesforce events on the calendar (E1):** should imported events wait
    for coordinators to add room blocks, or show date-only on the Events
-   Calendar?
+   Calendar?~~ Answered: date-only on the Events Calendar (built
+   2026-12-09); the Room Calendar keeps real bookings only.
 3. **Overview (B1):** a new section on the Dashboard, or its own page in the
    nav?
 4. **Payments (D2):** OK to run the GHL Payments research spike before

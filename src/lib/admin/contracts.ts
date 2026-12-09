@@ -17,6 +17,7 @@ import {
 } from "@/lib/ghl/opportunity-sync";
 import { proposalLinksFor } from "@/lib/contracts/proposal-links";
 import { resumeFollowUpsForEvent } from "@/lib/ghl/follow-up-pauses";
+import { isSalesforceOnlyEvent } from "@/lib/salesforce/calendar-events";
 import { listPandaDocCatalogItems } from "@/lib/pandadoc/catalog";
 import { isPandaDocConfigured } from "@/lib/pandadoc/client";
 import {
@@ -533,6 +534,13 @@ export async function createEventContract(
 ): Promise<CreateEventContractOutcome> {
   const event = await getAdminEventById(input.eventId);
   if (!event) return { ok: false, error: "Event not found." };
+  if (isSalesforceOnlyEvent(event)) {
+    return {
+      ok: false,
+      error:
+        "This event was booked in Salesforce. Move it into GoHighLevel before making a contract here.",
+    };
+  }
 
   const name = input.name.trim();
   if (!name) return { ok: false, error: "Give the contract a name." };
