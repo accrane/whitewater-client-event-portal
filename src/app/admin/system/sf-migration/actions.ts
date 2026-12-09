@@ -136,6 +136,15 @@ export async function importSalesforceEventsAction(formData: FormData) {
       result.unassigned
         ? `${result.unassigned} new ${result.unassigned === 1 ? "event has" : "events have"} no coordinator: their Salesforce owner isn't a GoHighLevel user.`
         : null,
+      result.roomsBooked
+        ? `Booked ${result.roomsBooked} ${result.roomsBooked === 1 ? "room" : "rooms"} on the Room Calendar.`
+        : null,
+      result.roomConflicts
+        ? `${result.roomConflicts} ${result.roomConflicts === 1 ? "room was" : "rooms were"} already taken at that time, so ${result.roomConflicts === 1 ? "it wasn't" : "they weren't"} booked: check those events.`
+        : null,
+      result.unknownFacilities.length
+        ? `No portal room for: ${result.unknownFacilities.join(", ")}.`
+        : null,
       result.noLongerBooked
         ? `${result.noLongerBooked} imported ${result.noLongerBooked === 1 ? "event is" : "events are"} no longer booked in Salesforce.`
         : null,

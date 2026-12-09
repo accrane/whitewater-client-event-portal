@@ -269,6 +269,9 @@ migration applied and the new code live.
   ✅ Built 2026-12-09: they show on the Events Calendar by date (and
   Salesforce rental time when set) until rooms are booked; the Contracts
   tab is hidden on them until they're moved into GHL.
+  ✅ Built 2026-12-09: the portal's rooms now match Salesforce's facility
+  list (plus Jack's Garage), and the import books each new event's
+  facilities for its Salesforce rental time (23 of 81 have both).
 
 ### E2. Step 2: move a selected event fully into the system — M, code
 

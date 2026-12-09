@@ -234,6 +234,8 @@ export async function addEventReservation(params: {
   start: string;
   end: string;
   createdBy: string | null;
+  // Held unless the event is already sold (the Salesforce import).
+  status?: ReservationRow["status"];
 }): Promise<{ ok: true } | { ok: false; conflict: ReservationConflict | null }> {
   validateTimes(params.start, params.end);
   const holder = await findSlotHolder(params.roomId, params.start, params.end);
@@ -243,7 +245,7 @@ export async function addEventReservation(params: {
   const { error } = await supabase.from("reservations").insert({
     room_id: params.roomId,
     title: params.title,
-    status: "held",
+    status: params.status ?? "held",
     start_datetime: params.start,
     end_datetime: params.end,
     event_id: params.eventId,

@@ -592,8 +592,17 @@ portal so they show up with everything else. A manager runs it from
   tick only when a PandaDoc document shows it. Everything after that stays
   open: rooms, event details, launch, checklist, schedule and reminders.
   Booked events usually still need a final headcount, the remaining balance
-  and catering, so work through the steps as usual. Rooms aren't booked by
-  the import; add them from Room bookings.
+  and catering, so work through the steps as usual.
+- **Rooms are booked by the import** when Salesforce has a facility and a
+  rental time for the event: each facility is booked (as **booked**, not
+  held) on the Room Calendar for the Salesforce rental time. The portal's
+  rooms carry the same names as Salesforce's facilities, plus **Jack's
+  Garage**, which Salesforce doesn't have. If a room is already taken at
+  that time, the import leaves it out and says so when it finishes: book
+  something else from Room bookings. An event with no facility or rental
+  time in Salesforce gets no rooms; add them from Room bookings.
+- Running the import again never changes an event's rooms, so rooms you
+  moved or released stay that way.
 - Running the import again adds new bookings and refreshes the Salesforce
   box on events already here. Anything you changed in the portal stays. If
   an event is no longer booked in Salesforce, its box turns red to say so.
@@ -601,9 +610,9 @@ portal so they show up with everything else. A manager runs it from
   event (**Open in the portal**).
 - Imported events show on the **Events Calendar** on their date, in their
   coordinator's color, marked **Salesforce** where a room would be. Click
-  one to see the Salesforce rental time and facility. Once you book rooms
-  for it, the rooms show instead. They don't appear on the Room Calendar,
-  because no rooms are booked for them.
+  one to see the Salesforce rental time and facility. Once it has rooms
+  (booked by the import or by you), the rooms show instead, and it appears
+  on the Room Calendar too.
 - There's no **Contracts** tab on an imported event. Its contracts were
   signed in Salesforce and are listed in the **From Salesforce** box. New
   contracts can be made once the event is moved into GoHighLevel.

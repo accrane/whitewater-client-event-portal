@@ -1,7 +1,7 @@
 // Imported Salesforce events on the Events Calendar (switch-over phase 1).
 //
-// An imported event has no reservations: Salesforce's facility names only
-// partly match the portal's rooms, so the import books none. Until a
+// An imported event has reservations only when Salesforce gave a facility
+// and rental times (the import books those rooms). Until a
 // coordinator books rooms for it on the Room Calendar, the Events Calendar
 // shows it by its date and Salesforce rental times instead. Once it has a
 // reservation, the reservation shows and this entry doesn't (the loader

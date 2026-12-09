@@ -134,6 +134,63 @@ export function matchSalesforceOwner(
   return users.find((user) => key(user.name) === key(ownerName)) ?? null;
 }
 
+// Old Salesforce spellings of facilities still on the picklist.
+const FACILITY_ALIASES: Record<string, string> = {
+  "the wharf": "wharf",
+};
+
+function facilityKey(value: string): string {
+  const key = value.trim().replace(/\s+/g, " ").toLowerCase();
+  return FACILITY_ALIASES[key] ?? key;
+}
+
+export type RoomOption = { id: string; name: string };
+
+export type SalesforceRoomPlan = {
+  // Rooms to book, in Salesforce's order, each once.
+  rooms: RoomOption[];
+  // Facility names no active portal room carries.
+  unknown: string[];
+  start: string;
+  end: string;
+};
+
+// The portal rooms an imported event books: its Salesforce Facility Rental
+// values (a multi-select, ";"-separated) matched to rooms by name, case and
+// spacing ignored, for the Salesforce rental times. None without a facility
+// or valid rental times.
+export function planSalesforceRooms(
+  info: Pick<SalesforceEventInfo, "facility" | "rentalStart" | "rentalEnd">,
+  rooms: readonly RoomOption[],
+): SalesforceRoomPlan | null {
+  if (!info.facility || !info.rentalStart || !info.rentalEnd) return null;
+  const startMs = Date.parse(info.rentalStart);
+  const endMs = Date.parse(info.rentalEnd);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return null;
+  }
+
+  const byKey = new Map(rooms.map((room) => [facilityKey(room.name), room]));
+  const planned: RoomOption[] = [];
+  const unknown: string[] = [];
+  for (const part of info.facility.split(";")) {
+    if (!part.trim()) continue;
+    const room = byKey.get(facilityKey(part));
+    if (!room) {
+      if (!unknown.includes(part.trim())) unknown.push(part.trim());
+    } else if (!planned.some((entry) => entry.id === room.id)) {
+      planned.push(room);
+    }
+  }
+  if (!planned.length && !unknown.length) return null;
+  return {
+    rooms: planned,
+    unknown,
+    start: new Date(startMs).toISOString(),
+    end: new Date(endMs).toISOString(),
+  };
+}
+
 // The last venue day of the rental when it ends on a later day than the
 // event date; otherwise none (a one-day event). An end at venue midnight
 // belongs to the day before.

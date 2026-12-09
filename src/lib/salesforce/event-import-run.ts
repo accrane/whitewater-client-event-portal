@@ -1,5 +1,6 @@
 import "server-only";
 
+import { addEventReservation, listRooms } from "@/lib/admin/room-calendar";
 import { venueDay } from "@/lib/dates/event-dates";
 import { appConfig } from "@/lib/env";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
@@ -9,6 +10,8 @@ import {
   buildSalesforceInfo,
   isImportableOpportunity,
   matchSalesforceOwner,
+  planSalesforceRooms,
+  type RoomOption,
   type SalesforceContactRow,
   type SalesforceDocumentRow,
   type SalesforceOpportunityRow,
@@ -25,6 +28,11 @@ import type { Json } from "@/types/database";
 //   anything a coordinator changed in the portal stays as they left it. That
 //   includes events whose opportunity is no longer won (the block shows it).
 // - An imported event that has since been moved into GHL is left alone.
+// - A new event books its Salesforce facilities on the Room Calendar (rooms
+//   are named as in Salesforce), as booked, for the Salesforce rental times.
+//   A room already taken then is skipped and counted; so is a facility no
+//   portal room carries. Re-running never re-books an existing event's rooms:
+//   a coordinator may have changed them.
 
 const BATCH = 100;
 
@@ -39,6 +47,11 @@ export type SalesforceImportResult = {
   refreshed: number;
   noLongerBooked: number;
   unassigned: number;
+  roomsBooked: number;
+  // Rooms skipped because another booking holds them at that time.
+  roomConflicts: number;
+  // Salesforce facility names with no portal room.
+  unknownFacilities: string[];
 };
 
 type OppRow = SalesforceOpportunityRow;
@@ -121,11 +134,13 @@ export async function importSalesforceBookedEvents({
   if (!locationId) throw new Error("GHL_LOCATION_ID is not configured.");
 
   const now = new Date().toISOString();
-  const [booked, imported, users] = await Promise.all([
+  const [booked, imported, users, roomRows] = await Promise.all([
     readBookedAhead(venueDay(Date.now())),
     readImportedEvents(),
     listGhlUsers(),
+    listRooms(),
   ]);
+  const rooms: RoomOption[] = roomRows.map((room) => ({ id: room.id, name: room.name }));
   const importedById = new Map(imported.map((row) => [row.sf_opportunity_id, row]));
 
   // Opportunities of every imported event too, so a cancelled one refreshes.
@@ -194,8 +209,12 @@ export async function importSalesforceBookedEvents({
     refreshed: 0,
     noLongerBooked: 0,
     unassigned: 0,
+    roomsBooked: 0,
+    roomConflicts: 0,
+    unknownFacilities: [],
   };
   const errors: string[] = [];
+  const conflicts: string[] = [];
 
   for (const opportunity of opportunities) {
     const existing = importedById.get(opportunity.sf_id);
@@ -242,18 +261,58 @@ export async function importSalesforceBookedEvents({
         : null,
       now,
     });
-    const { error } = await supabase.from("events").insert({
-      ghl_location_id: locationId,
-      status: "draft",
-      inquiry_source: "salesforce",
-      sf_opportunity_id: opportunity.sf_id,
-      ghl_snapshot: JSON.parse(JSON.stringify(snapshot)),
-    } as never);
-    if (error) {
-      errors.push(`${opportunity.sf_id}: ${error.message}`);
+    const { data: inserted, error } = await supabase
+      .from("events")
+      .insert({
+        ghl_location_id: locationId,
+        status: "draft",
+        inquiry_source: "salesforce",
+        sf_opportunity_id: opportunity.sf_id,
+        ghl_snapshot: JSON.parse(JSON.stringify(snapshot)),
+      } as never)
+      .select("id")
+      .single();
+    if (error || !inserted) {
+      errors.push(`${opportunity.sf_id}: ${error?.message ?? "no event returned"}`);
       continue;
     }
     result.created += 1;
+
+    const plan = planSalesforceRooms(
+      buildSalesforceInfo({ opportunity, accountName: account, documents: docs, now }),
+      rooms,
+    );
+    if (!plan) continue;
+    for (const name of plan.unknown) {
+      if (!result.unknownFacilities.includes(name)) result.unknownFacilities.push(name);
+    }
+    for (const room of plan.rooms) {
+      try {
+        const booking = await addEventReservation({
+          eventId: (inserted as { id: string }).id,
+          roomId: room.id,
+          title: String(snapshot.eventName ?? "Salesforce event"),
+          coordinatorName: coordinator?.name ?? null,
+          start: plan.start,
+          end: plan.end,
+          createdBy: byEmail,
+          status: "booked",
+        });
+        if (booking.ok) result.roomsBooked += 1;
+        else {
+          result.roomConflicts += 1;
+          conflicts.push(
+            `${snapshot.eventName} (${opportunity.event_date?.slice(0, 10)}): ${room.name}${
+              booking.conflict ? ` held by ${booking.conflict.title}` : ""
+            }`,
+          );
+        }
+      } catch (err) {
+        errors.push(
+          `${opportunity.sf_id} (${room.name}): ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
   }
 
   await logIntegrationEvent({
@@ -261,10 +320,15 @@ export async function importSalesforceBookedEvents({
     eventType: "salesforce_event_import",
     ghlLocationId: locationId,
     status: errors.length ? "warning" : "success",
-    message: `Salesforce import: ${result.created} new events, ${result.refreshed} refreshed${
+    message: `Salesforce import: ${result.created} new events, ${result.refreshed} refreshed, ${result.roomsBooked} rooms booked${
       errors.length ? `, ${errors.length} failed` : ""
     }.`,
-    details: { ...result, by: byEmail, errors: errors.slice(0, 20) },
+    details: {
+      ...result,
+      by: byEmail,
+      roomConflictEvents: conflicts.slice(0, 50),
+      errors: errors.slice(0, 20),
+    },
   });
 
   if (errors.length && result.created + result.refreshed === 0) {

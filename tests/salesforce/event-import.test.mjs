@@ -118,3 +118,33 @@ test("document statuses read plainly", () => {
   assert.equal(salesforceDocumentStatusLabel("document.some_new_state"), "some new state");
   assert.equal(salesforceDocumentStatusLabel(null), "Unknown");
 });
+
+test("Salesforce facilities book the portal rooms of the same name", async () => {
+  const { planSalesforceRooms } = await import("../../src/lib/salesforce/event-import.ts");
+  const rooms = [
+    { id: "r-a", name: "Room A" },
+    { id: "r-w", name: "Wharf" },
+    { id: "r-e", name: "Entire Conference Center" },
+  ];
+  const times = {
+    rentalStart: "2026-12-12T00:00:00.000+0000",
+    rentalEnd: "2026-12-12T04:00:00.000+0000",
+  };
+
+  const plan = planSalesforceRooms(
+    { ...times, facility: "room a; Entire  Conference Center;The Wharf;Hawk Island;Room A" },
+    rooms,
+  );
+  assert.deepEqual(plan.rooms.map((room) => room.id), ["r-a", "r-e", "r-w"]);
+  assert.deepEqual(plan.unknown, ["Hawk Island"]);
+  assert.equal(plan.start, "2026-12-12T00:00:00.000Z");
+  assert.equal(plan.end, "2026-12-12T04:00:00.000Z");
+
+  // Nothing without a facility or valid rental times.
+  assert.equal(planSalesforceRooms({ ...times, facility: null }, rooms), null);
+  assert.equal(planSalesforceRooms({ facility: "Wharf", rentalStart: null, rentalEnd: null }, rooms), null);
+  assert.equal(
+    planSalesforceRooms({ facility: "Wharf", rentalStart: times.rentalEnd, rentalEnd: times.rentalStart }, rooms),
+    null,
+  );
+});
