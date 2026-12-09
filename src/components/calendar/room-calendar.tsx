@@ -167,8 +167,9 @@ export function RoomCalendar({
     [refetch],
   );
 
+  // No fixed height: the grid draws the whole day, and the page grows with it.
   return (
-    <div className="flex h-[75vh] min-h-[520px] flex-col gap-3">
+    <div className="flex flex-col gap-3">
       {/* Actions */}
       <div className="flex-shrink-0 flex items-center justify-end gap-2">
         <button
@@ -212,14 +213,14 @@ export function RoomCalendar({
       </div>
 
       {/* Calendar */}
-      <div className="flex-1 min-h-0">
+      <div>
         {loading && (
-          <div className="flex items-center justify-center h-full">
+          <div className="flex min-h-[520px] items-center justify-center">
             <div className="text-slate-400">Loading...</div>
           </div>
         )}
         {error && (
-          <div className="flex items-center justify-center h-full">
+          <div className="flex min-h-[520px] items-center justify-center">
             <div className="p-4 bg-red-50 border border-red-200 rounded-xl text-red-700 text-sm">
               {error}
               <button onClick={refetch} className="ml-2 underline">
