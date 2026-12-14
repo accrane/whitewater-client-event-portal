@@ -99,9 +99,10 @@ to assign.
 
 **Automatically, on save:**
 - The GHL contact is created or matched by email/phone and tagged as a
-  phone inquiry. If that contact already has an open opportunity in the
+  phone inquiry. If that contact already has a deal in progress in the
   pipeline, the save stops and offers a link to it instead of creating a
-  second deal.
+  second deal. Deals in Booked or Lost don't count, so a returning client
+  calling about a new event gets a new deal.
 - A GHL opportunity is created in **New Inquiry** with the same details the
   web form would have filled, assigned to the coordinator.
 - The draft event is created, and a note on the GHL contact records who

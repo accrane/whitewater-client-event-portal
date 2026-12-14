@@ -12,6 +12,7 @@ import {
   type GhlPipelineOpportunity,
 } from "@/lib/ghl/opportunities";
 import { assignOpportunityCoordinator } from "@/lib/ghl/opportunity-sync";
+import { isClosedStage } from "@/lib/ghl/stage-move";
 import type { InquiryPayload } from "@/lib/ghl/types";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 
@@ -167,9 +168,11 @@ async function upsertInquiryContact(
   return { ok: true, contactId };
 }
 
-// Open opportunities this contact already has in the sales pipeline. A
+// Live opportunities this contact already has in the sales pipeline. A
 // repeat caller should be attached to their existing deal, not given a
-// second one.
+// second one. Booked and Lost deals don't count: the portal closes deals by
+// stage, so GHL still reports them as status open, and a returning client
+// calling about a new event needs a new deal.
 async function findOpenOpportunityForContact(
   contactId: string,
 ): Promise<ExistingOpportunity | null> {
@@ -188,9 +191,18 @@ async function findOpenOpportunityForContact(
   );
   if (!response.ok) return null;
   const data = (await response.json()) as {
-    opportunities?: { id?: string; name?: string }[];
+    opportunities?: { id?: string; name?: string; pipelineStageId?: string }[];
   };
-  const first = (data.opportunities ?? []).find((o) => o.id);
+  const pipeline = await fetchConfiguredPipeline();
+  const closedStageIds = new Set(
+    (pipeline?.stages ?? [])
+      .filter((stage) => isClosedStage(stage, appConfig.ghl.bookedStageId ?? null))
+      .map((stage) => stage.id),
+  );
+  if (appConfig.ghl.bookedStageId) closedStageIds.add(appConfig.ghl.bookedStageId);
+  const first = (data.opportunities ?? []).find(
+    (o) => o.id && !(o.pipelineStageId && closedStageIds.has(o.pipelineStageId)),
+  );
   if (!first?.id) return null;
 
   const supabase = createServiceRoleSupabaseClient();

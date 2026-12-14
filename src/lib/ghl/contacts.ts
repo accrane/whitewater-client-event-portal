@@ -6,6 +6,7 @@ import {
   type ContactEdit,
 } from "@/lib/ghl/contact-edit";
 import { parseDnd, type GhlContactDnd } from "@/lib/ghl/contact-dnd";
+import { setContactTag } from "@/lib/ghl/contact-tags";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
 
 export type { GhlContactDnd };
@@ -120,7 +121,8 @@ export async function upsertFacilitatorContact({
         ...(lastName ? { lastName } : {}),
         ...(email ? { email } : {}),
         ...(phone ? { phone } : {}),
-        tags: [FACILITATOR_CONTACT_TAG],
+        // No tags here: on an existing contact, upsert replaces the whole tag
+        // list. The facilitator tag is added on its own below.
       }),
     });
 
@@ -144,6 +146,22 @@ export async function upsertFacilitatorContact({
       contact?: { id?: string };
     };
     const contactId = data.contact?.id ?? null;
+
+    // Added beside the contact's other tags. A failure only loses the label.
+    const tagged = contactId
+      ? await setContactTag(contactId, FACILITATOR_CONTACT_TAG, true)
+      : null;
+    if (tagged && !tagged.ok) {
+      await logIntegrationEvent({
+        direction: "PORTAL_TO_GHL",
+        eventType: "facilitator_contact_tag",
+        ghlLocationId,
+        portalEventId,
+        status: "error",
+        message: `Could not add the ${FACILITATOR_CONTACT_TAG} tag to the facilitator contact.`,
+        details: { ghl_contact_id: contactId, error: tagged.error },
+      });
+    }
 
     await logIntegrationEvent({
       direction: "PORTAL_TO_GHL",

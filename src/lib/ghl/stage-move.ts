@@ -13,6 +13,18 @@ export function isLostStage(stageName: string): boolean {
   return stageKey(stageName) === "lost";
 }
 
+// A deal in Booked or Lost is finished as far as a new inquiry goes: the
+// portal closes deals by stage and leaves GHL's status open, so status alone
+// can't tell a past deal from a live one. Booked is matched by id as well as
+// name.
+export function isClosedStage(
+  stage: { id: string; name: string },
+  bookedStageId: string | null,
+): boolean {
+  const key = stageKey(stage.name);
+  return stage.id === bookedStageId || key === "booked" || key === "lost";
+}
+
 // What happens (or doesn't) when an opportunity enters the stage, in the
 // words the menu shows before the move. Booked is matched by id as well as
 // name, like the board's badges. Null when the move sets nothing off.

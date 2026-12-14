@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  isClosedStage,
   isLostStage,
   lostNoteBody,
   stageMoveNotice,
@@ -40,4 +41,14 @@ test("the Lost note carries the reason when there is one", () => {
     lostNoteBody({ fromStage: null, reason: null, byEmail: null }),
     "Moved to Lost (by the portal). No reason given.",
   );
+});
+
+test("Booked and Lost are closed stages; open stages are not", () => {
+  assert.equal(isClosedStage({ id: "b1", name: "Booked" }, "b1"), true);
+  assert.equal(isClosedStage({ id: "x", name: "Booked" }, null), true);
+  assert.equal(isClosedStage({ id: "b1", name: "Renamed booked" }, "b1"), true);
+  assert.equal(isClosedStage({ id: "l1", name: " lost " }, "b1"), true);
+  for (const name of ["New Inquiry", "Contacted", "Planning", "Proposal Sent"]) {
+    assert.equal(isClosedStage({ id: name, name }, "b1"), false);
+  }
 });
