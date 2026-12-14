@@ -44,11 +44,13 @@ given the old URL.
       `https://groupsales.whitewater.org/api/ghl/opportunities/inquiry`. The
       `x-portal-webhook-secret` header and the custom data stay as they are.
       Save the action, save the workflow (it is already published).
-      _2026-12-14: found pointing at vercel.app again and changed back by
-      Cathy. The vercel.app redirect drops the `x-portal-webhook-secret`
-      header, so deliveries through it get 401 (logged as
-      `inquiry_webhook_rejected`, header missing). Never point a webhook at
-      the old host._
+      _Correction 2026-12-14: the box above was ticked too early. GHL's
+      version history shows the action still on vercel.app in v40 (1 Oct)
+      and v41 (19 Nov); deliveries went through the redirect with the
+      header intact up to 2 Dec. By 14 Dec the redirect was dropping the
+      `x-portal-webhook-secret` header (401, logged as
+      `inquiry_webhook_rejected`, header missing), and Cathy switched the
+      URL to groupsales in v42. Never point a webhook at the old host._
 - [x] **Test:** submit one website inquiry. Expect a draft under Events and a
       `create_inquiry_event` success row in Admin → Integration Logs. If the
       webhook action's execution log shows a non-2xx response, the URL or
