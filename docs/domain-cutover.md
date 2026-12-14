@@ -31,20 +31,28 @@ given the old URL.
 
 ## The switch
 
-- [ ] **Vercel → Settings → Environment Variables:** set `PORTAL_BASE_URL` to
+- [x] **Vercel → Settings → Environment Variables:** set `PORTAL_BASE_URL` to
       `https://groupsales.whitewater.org` for Production, then **redeploy** (env
       changes don't apply until the next build). This is the base of the
       portal link the app writes to the opportunity's **Portal Link** field
       at launch; until it is changed, new launches write vercel.app links.
+      _Confirmed 2026-12-14 from Integration Logs: every link the live app
+      wrote to GHL since 2026-09-24 (portal links and Event links) uses
+      `groupsales.whitewater.org`; none uses vercel.app._
 - [x] **GHL workflow "Group Sales Inquiry: Step 1 - Form Submission"** (changed by Austin 2026-09-20; it is the only GHL workflow that calls the app — the other inbound route, `/api/ghl/events/create-draft`, was last hit on 2026-07-01 and no workflow uses it)**:** open
       the **Portal: create draft event** webhook action and change the URL to
       `https://groupsales.whitewater.org/api/ghl/opportunities/inquiry`. The
       `x-portal-webhook-secret` header and the custom data stay as they are.
       Save the action, save the workflow (it is already published).
-- [ ] **Test:** submit one website inquiry. Expect a draft under Events and a
+      _2026-12-14: found pointing at vercel.app again and changed back by
+      Cathy. The vercel.app redirect drops the `x-portal-webhook-secret`
+      header, so deliveries through it get 401 (logged as
+      `inquiry_webhook_rejected`, header missing). Never point a webhook at
+      the old host._
+- [x] **Test:** submit one website inquiry. Expect a draft under Events and a
       `create_inquiry_event` success row in Admin → Integration Logs. If the
       webhook action's execution log shows a non-2xx response, the URL or
-      secret is wrong.
+      secret is wrong. _Passed 2026-12-14 18:34 UTC after the URL fix._
 
 ## External systems that hold the URL
 
