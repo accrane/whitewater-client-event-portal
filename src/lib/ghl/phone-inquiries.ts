@@ -1,5 +1,6 @@
 import { appConfig } from "@/lib/env";
 import { getGhlApiHeaders, ghlFetch } from "@/lib/ghl/client";
+import { setContactTag } from "@/lib/ghl/contact-tags";
 import { createOrReuseInquiryEvent } from "@/lib/ghl/inquiry-events";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
 import { listGhlUsers } from "@/lib/ghl/location-data";
@@ -134,7 +135,9 @@ async function upsertInquiryContact(
       ...(input.phone ? { phone: input.phone } : {}),
       ...(input.companyName ? { companyName: input.companyName } : {}),
       source: "Phone inquiry (portal)",
-      tags: [PHONE_INQUIRY_CONTACT_TAG],
+      // No tags here: on an existing contact, upsert replaces the whole tag
+      // list, which wiped chase tags, follow-ups-paused and anything else a
+      // returning caller carried. The phone tag is added on its own below.
     }),
   });
   if (!response.ok) {
@@ -146,7 +149,22 @@ async function upsertInquiryContact(
   }
   const data = (await response.json()) as { contact?: { id?: string } };
   if (!data.contact?.id) return { ok: false, error: "GHL returned no contact id." };
-  return { ok: true, contactId: data.contact.id };
+  const contactId = data.contact.id;
+
+  // Adds the tag beside the contact's others. A failure only loses the
+  // label, so it's logged and the inquiry carries on.
+  const tagged = await setContactTag(contactId, PHONE_INQUIRY_CONTACT_TAG, true);
+  if (!tagged.ok) {
+    await logIntegrationEvent({
+      direction: "PORTAL_TO_GHL",
+      eventType: "phone_inquiry_tag",
+      ghlLocationId: locationId,
+      status: "error",
+      message: `Could not add the ${PHONE_INQUIRY_CONTACT_TAG} tag to the phone inquiry's contact.`,
+      details: { ghl_contact_id: contactId, error: tagged.error },
+    });
+  }
+  return { ok: true, contactId };
 }
 
 // Open opportunities this contact already has in the sales pipeline. A
