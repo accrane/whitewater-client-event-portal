@@ -108,7 +108,18 @@ export async function POST(
       fetchGhlContact(contactId),
       channel === "Email" ? listGhlUsers() : Promise.resolve([]),
     ]);
-    if (contact && dndBlocks(contact.dnd, channel)) {
+    // No contact means GHL couldn't be asked about Do Not Disturb; don't
+    // risk messaging someone who opted out.
+    if (!contact) {
+      return Response.json(
+        {
+          error:
+            "Couldn't check this contact's Do Not Disturb setting in GoHighLevel, so the message was not sent. Try again in a moment.",
+        },
+        { status: 503 },
+      );
+    }
+    if (dndBlocks(contact.dnd, channel)) {
       return Response.json(
         {
           error: `This contact has Do Not Disturb for ${channel} in GoHighLevel, so the message was not sent.`,

@@ -203,8 +203,10 @@ Details**:
     spacing and lists come through as they wrote them, with answers they
     indented under a question shown indented under it.
   - The Email/SMS picker starts on whichever channel the contact last used
-    to reach us. A channel the contact has marked Do Not Disturb (or texted
-    STOP to) is removed from the picker with a note saying why.
+    to reach us. A channel the contact has marked Do Not Disturb (texted
+    STOP, unsubscribed from email, or had it switched on in GoHighLevel) is
+    removed from the picker with a note saying why. If GoHighLevel can't be
+    reached to check, the message isn't sent; try again in a moment.
   - **Emails are written in a small formatting editor**: bold, italic,
     underline, bulleted and numbered lists, and links (the toolbar above the
     box, or ⌘B / ⌘I / ⌘U / ⌘K). What you see in the box is what the client
