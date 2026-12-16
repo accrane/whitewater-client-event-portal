@@ -83,5 +83,13 @@ export const appConfig = {
     webhookKey: process.env.PANDADOC_WEBHOOK_KEY || undefined,
     // Default document template for new contracts (coordinators can pick another).
     defaultTemplateId: process.env.PANDADOC_TEMPLATE_ID || undefined,
+    // Whitewater's PandaDoc user that owns and sends every contract, so
+    // PandaDoc's emails come from Group Sales instead of whoever made the
+    // API key. Must be a member of the PandaDoc workspace. Set to "none" to
+    // leave PandaDoc's default (the key's owner).
+    senderEmail:
+      process.env.PANDADOC_SENDER_EMAIL === "none"
+        ? undefined
+        : process.env.PANDADOC_SENDER_EMAIL || "groupsales@whitewater.org",
   },
 } as const;

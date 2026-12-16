@@ -1,3 +1,4 @@
+import { appConfig } from "@/lib/env";
 import {
   readApprovalRejection,
   type ContractApprovalRejection,
@@ -269,6 +270,11 @@ export async function createPandaDocDocument(
     })),
     metadata: input.metadata,
     ...pricingTablesPayload(input.pricingTables),
+    // Without an owner PandaDoc makes the API key's user the owner, and its
+    // emails (receipts, reminders, approvals) come from that person.
+    ...(appConfig.pandadoc.senderEmail
+      ? { owner: { email: appConfig.pandadoc.senderEmail } }
+      : {}),
   };
 
   const result = await pandaDocRequest<{ id?: string }>("/documents", {
@@ -382,6 +388,9 @@ export async function sendPandaDocDocument(
         subject: options.subject,
         message: options.message,
         silent: options.silent,
+        ...(appConfig.pandadoc.senderEmail
+          ? { sender: { email: appConfig.pandadoc.senderEmail } }
+          : {}),
       },
     },
   );
