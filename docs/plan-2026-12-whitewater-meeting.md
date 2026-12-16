@@ -174,6 +174,30 @@ Moving payments to GHL changes that rule. Before building:
 
 **Research spike (S)**, then a decision. The build after that is probably M–L.
 
+**Update 2026-12-16 — payment plans inside PandaDoc.** PandaDoc can split a
+contract into installments, but only in its own editor: its API can't set
+or read a payment schedule, and it keeps the document at "Waiting for
+payment" until the **last** installment, with no notice per installment.
+
+- **Built (bb7a5f5):** a **First payment received** button on signed,
+  unpaid contracts. It books the rooms like Paying by check. A one-payment
+  contract still books by itself when PandaDoc shows it paid.
+- **Ways to let coordinators choose the schedule** (their call):
+  - **A. Templates per plan.** A Payment plan dropdown on the contract form
+    picks a PandaDoc template set up with that schedule. Quick for
+    coordinators; every template copied once per plan, plans fixed.
+  - **B. Set payments in PandaDoc before sending** (recommended). A checkbox
+    holds the contract as a draft with **Set payments in PandaDoc** and
+    **Send to client** buttons. Any split, no template copies.
+- **Ways to make the first installment automatic** (not checked yet):
+  1. **Stripe.** PandaDoc takes card payments through Whitewater's Stripe
+     account, so each installment probably appears there as its own
+     payment. A Stripe webhook could book the rooms on the first one.
+     Needs access to their Stripe account.
+  2. **PandaDoc's document history.** It may record each installment; if
+     the API exposes it, the portal could check it on each sync. Less
+     reliable than Stripe.
+
 ### D3. Every inquiry should appear under Companies — M, code ✅ built 2026-12-08, migration applied
 
 **Today:** the portal's Companies page reads **only the Salesforce archive**
@@ -297,6 +321,28 @@ From there it's a normal event: drawer, steps and launch portal.
 | 4 | C1, C2 test + sender list | Email quality. C2 is mostly GHL setup on their side. |
 | 5 | D3, E2 | Companies view and moving individual events into GHL. |
 | — | D2 research, D1 key, GHL sending domain | Waiting on Whitewater or a decision. Run them alongside the rest. |
+
+## Questions for Whitewater — meeting 2026-12-17
+
+1. **The 50% deposit today:** is it set in PandaDoc as a one-time payment of
+   50% (balance on a separate Final Payment document), or as an
+   installment plan? With an installment plan the rooms only book on the
+   First payment received button.
+2. **Payment plans (D2):** do coordinators need to choose the schedule per
+   contract? If so, option A (a template per plan) or B (set it in
+   PandaDoc before sending)?
+3. **Automatic first installment:** worth connecting the portal to
+   Whitewater's Stripe account, or is the button fine? Who can give Stripe
+   access?
+4. **GHL Workflows API:** can it be turned on for our integration, so the
+   event link can be added to GHL notification emails (and future workflow
+   edits) without someone doing it by hand?
+5. **Event link in GHL emails (D4):** it's in the Step 3 internal
+   notification. Which other coordinator notifications need it?
+6. **Do Not Disturb:** when a client asks (in a note or a reply) to stop
+   emails or texts, someone must turn on Do Not Disturb for that channel on
+   the GHL contact; the portal then blocks it and shows the badge. Who owns
+   that?
 
 ## Questions for Austin
 

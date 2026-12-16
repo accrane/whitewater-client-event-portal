@@ -491,7 +491,11 @@ to GHL (`syncProposalLinksFromContracts`, below and §2).
   **First payment received**, the same switch as Paying by check with
   `event_contracts.manual_payment_kind = 'first_payment'` (see below).
   The standard templates use one-time payments plus separate Final Payment
-  documents (checked 2026-09-24).
+  documents (checked 2026-09-24). Unverified ways to detect the first
+  installment automatically: a Stripe webhook on Whitewater's account
+  (PandaDoc collects through Stripe), or PandaDoc's document history if the
+  API exposes it. Options for choosing the schedule from the portal are in
+  `docs/plan-2026-12-whitewater-meeting.md` (D2).
 - **Paying by check / First payment received:** a coordinator-only switch
   on a signed, unpaid contract (`markContractPayingByCheck`, with `kind`
   `check` or `first_payment`, stored in `manual_payment_kind` next to
