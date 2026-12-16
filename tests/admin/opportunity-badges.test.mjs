@@ -203,3 +203,25 @@ test("badges come in a fixed order: conversation, timing, intake, stage, chase",
   assert.deepEqual(keys(badges), ["client-waiting", "date-passed", "expedited", "stage-age", "chase"]);
   assert.deepEqual(keys(buildOpportunityBadges(input())), []);
 });
+
+test("Do Not Disturb shows which channels are off, first on the card", () => {
+  assert.equal(only({ doNotContact: null }, "do-not-contact"), null);
+  assert.equal(only({ doNotContact: { email: false, sms: false } }, "do-not-contact"), null);
+
+  const email = only({ doNotContact: { email: true, sms: false } }, "do-not-contact");
+  assert.equal(email.label, "Don't email");
+  assert.match(email.detail, /Texting is still allowed/);
+
+  const text = only({ doNotContact: { email: false, sms: true } }, "do-not-contact");
+  assert.equal(text.label, "Don't text");
+  assert.match(text.detail, /Email is still allowed/);
+
+  const both = only({ doNotContact: { email: true, sms: true } }, "do-not-contact");
+  assert.equal(both.label, "Don't email or text");
+  assert.equal(both.tone, "danger");
+
+  const badges = buildOpportunityBadges(
+    input({ doNotContact: { email: true, sms: true }, inquirySource: "phone" }),
+  );
+  assert.equal(keys(badges)[0], "do-not-contact");
+});

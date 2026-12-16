@@ -751,7 +751,7 @@ function OpportunityCard({
             ) : null}
           </div>
         </div>
-        {/* Status column: conversation, timing, intake, stage age, chase —
+        {/* Status column: do not contact, conversation, timing, intake, stage age, chase —
             each explains itself on hover. */}
         {badges.length > 0 ? (
           <ul aria-label="Status" className="flex shrink-0 flex-col items-end gap-1">

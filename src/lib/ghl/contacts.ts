@@ -280,3 +280,57 @@ export async function updateGhlContactDetails({
   if (error) return { ok: false, error };
   return { ok: true, contact: await fetchGhlContact(contactId) };
 }
+
+// Do Not Disturb for many contacts at once, for the Opportunities board's
+// "Do not contact" badge: one contact search per 100 ids (GHL's search takes
+// an id list), never a call per card. Contacts missing from the result, and
+// every contact when GHL fails, are simply absent: the card shows no badge,
+// and the conversations drawer still checks before sending.
+const DND_LOOKUP_CHUNK = 100;
+
+export async function fetchContactsDnd(
+  contactIds: string[],
+): Promise<Map<string, GhlContactDnd>> {
+  const result = new Map<string, GhlContactDnd>();
+  const { accessToken, apiBaseUrl, locationId } = appConfig.ghl;
+  const ids = [...new Set(contactIds)];
+  if (!accessToken || !locationId || ids.length === 0) return result;
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += DND_LOOKUP_CHUNK) {
+    chunks.push(ids.slice(i, i + DND_LOOKUP_CHUNK));
+  }
+
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      try {
+        const response = await ghlFetch(`${apiBaseUrl}/contacts/search`, {
+          method: "POST",
+          headers: getGhlApiHeaders(accessToken),
+          body: JSON.stringify({
+            locationId,
+            pageLimit: DND_LOOKUP_CHUNK,
+            filters: [{ field: "id", operator: "eq", value: chunk }],
+          }),
+        });
+        if (!response.ok) {
+          console.error("GHL contact DND lookup failed", response.status);
+          return;
+        }
+        const data = (await response.json()) as {
+          contacts?: {
+            id?: string;
+            dnd?: boolean;
+            dndSettings?: Record<string, { status?: string } | undefined>;
+          }[];
+        };
+        for (const contact of data.contacts ?? []) {
+          if (contact.id) result.set(contact.id, parseDnd(contact));
+        }
+      } catch (error) {
+        console.error("GHL contact DND lookup failed", error);
+      }
+    }),
+  );
+  return result;
+}

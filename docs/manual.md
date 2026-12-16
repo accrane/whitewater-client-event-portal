@@ -710,6 +710,7 @@ first. Hover one to see why it's there. A card with nothing to flag has none.
 
 | Badge | What it means |
 | --- | --- |
+| **Don't email** / **Don't text** / **Don't email or text** (red, always first) | The contact opted out in GoHighLevel: they unsubscribed from email, texted STOP, or someone turned on Do Not Disturb on the GHL contact. The badge says which. The portal won't send on a blocked channel, so use the other one, or call. It clears once Do Not Disturb is lifted on the GHL contact. A note or a reply saying "please stop" doesn't count until someone turns on Do Not Disturb in GHL. |
 | **Client waiting** (blue under a day, red after) | The client wrote last and nobody has answered them yet, counted from their latest message. GHL's automated reminders don't count as an answer, so a client who wrote back while a chase was running still shows as waiting. |
 | **New reply** (blue) | A message nobody has opened in the portal yet. Opening their conversations clears it. Shown only when Client waiting isn't. |
 | **Not contacted** (red) | A website inquiry more than a day old, still in New Inquiry, that nobody has written to by hand. GHL's automatic emails don't count. |

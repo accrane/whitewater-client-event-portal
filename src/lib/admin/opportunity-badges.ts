@@ -1,5 +1,5 @@
 // The status badges down the right side of each Opportunities card, in this
-// order: whose turn it is in the conversation, how close (or past) the event
+// order: Do Not Disturb (which channels the contact opted out of), whose turn it is in the conversation, how close (or past) the event
 // is, how the inquiry came in, how long the deal has sat in its stage, and
 // which GHL chase is following up. Built on the server from what the board
 // already loads (the opportunity search, the portal event, pauses, and
@@ -42,6 +42,8 @@ export type OpportunityBadgeInput = {
   expedited: boolean;
   paused: boolean;
   contactTags: readonly string[];
+  // GHL Do Not Disturb on the contact; null when it couldn't be read.
+  doNotContact?: { email: boolean; sms: boolean } | null;
   // Null until the portal knows who wrote last (see conversation-activity.ts).
   conversation: {
     lastHumanAt: string | null;
@@ -327,10 +329,34 @@ function chaseBadge(input: OpportunityBadgeInput): OpportunityBadge | null {
   };
 }
 
+// First on the card: the contact opted out of email, texts, or both (an
+// unsubscribe, a STOP text, or Do Not Disturb switched on in GHL).
+function doNotContactBadge(input: OpportunityBadgeInput): OpportunityBadge | null {
+  const dnd = input.doNotContact;
+  if (!dnd || (!dnd.email && !dnd.sms)) return null;
+  if (dnd.email && dnd.sms) {
+    return {
+      key: "do-not-contact",
+      label: "Don't email or text",
+      tone: "danger",
+      detail:
+        "Do Not Disturb is on for email and texts in GoHighLevel. The portal won't send either; call or wait until it is lifted on the GHL contact.",
+    };
+  }
+  const open = dnd.email ? "Texting" : "Email";
+  return {
+    key: "do-not-contact",
+    label: dnd.email ? "Don't email" : "Don't text",
+    tone: "danger",
+    detail: `Do Not Disturb is on for ${dnd.email ? "email" : "texts"} in GoHighLevel, so the portal won't send ${dnd.email ? "emails" : "texts"}. ${open} is still allowed.`,
+  };
+}
+
 export function buildOpportunityBadges(
   input: OpportunityBadgeInput,
 ): OpportunityBadge[] {
   return [
+    doNotContactBadge(input),
     conversationBadge(input),
     timingBadge(input),
     intakeBadge(input),

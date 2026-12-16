@@ -23,6 +23,7 @@ import { canAssignCoordinators } from "@/lib/admin/roles";
 import { getUserRole } from "@/lib/admin/users";
 import { listGhlUsers, type GhlUser } from "@/lib/ghl/location-data";
 import { getStoredContactBadges } from "@/lib/ghl/badge-cache";
+import { fetchContactsDnd } from "@/lib/ghl/contacts";
 import {
   isConversationActivitySettled,
   readConversationActivity,
@@ -340,7 +341,9 @@ async function PipelineView({
   const visibleContactIds = (activeStage?.items ?? [])
     .map((opportunity) => opportunity.contact?.id)
     .filter((id): id is string => Boolean(id));
-  const [badges, pauses, eventFlags, newReplyContactIds, conversations] =
+  // Do Not Disturb is the one live GHL read here: one contact search per 100
+  // cards on screen (fetchContactsDnd), so the badge is current.
+  const [badges, pauses, eventFlags, newReplyContactIds, conversations, dnd] =
     await Promise.all([
       getStoredContactBadges(visibleContactIds),
       getActiveFollowUpPauses(visibleContactIds),
@@ -349,6 +352,7 @@ async function PipelineView({
       ),
       getContactsWithNewReplies(allContactIds),
       readConversationActivity(allContactIds),
+      fetchContactsDnd(visibleContactIds),
     ]);
   scheduleConversationChecks(visibleContactIds, allContactIds, conversations);
 
@@ -388,6 +392,7 @@ async function PipelineView({
       expedited: flags?.expedited ?? false,
       paused: Boolean(contactId && pauses.has(contactId)),
       contactTags: opportunity.contactTags,
+      doNotContact: contactId ? (dnd.get(contactId) ?? null) : null,
       conversation: isConversationActivitySettled(conversation)
         ? {
             lastHumanAt: conversation.lastHumanAt,
