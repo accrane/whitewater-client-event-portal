@@ -334,15 +334,12 @@ From there it's a normal event: drawer, steps and launch portal.
 3. **Automatic first installment:** worth connecting the portal to
    Whitewater's Stripe account, or is the button fine? Who can give Stripe
    access?
-4. **GHL Workflows API:** can it be turned on for our integration, so the
-   event link can be added to GHL notification emails (and future workflow
-   edits) without someone doing it by hand?
-5. **Event link in GHL emails (D4):** it's in the Step 3 internal
+4. **Event link in GHL emails (D4):** it's in the Step 3 internal
    notification. Which other coordinator notifications need it?
-6. **Do Not Disturb:** when a client asks (in a note or a reply) to stop
-   emails or texts, someone must turn on Do Not Disturb for that channel on
-   the GHL contact; the portal then blocks it and shows the badge. Who owns
-   that?
+
+(Not questions: the GHL Workflows API is being arranged by Austin; Do Not
+Disturb is automatic, since GHL sets it on a STOP reply or an email
+unsubscribe and the portal reads it live.)
 
 ## Questions for Austin
 
