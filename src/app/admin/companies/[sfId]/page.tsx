@@ -9,6 +9,11 @@ import { Icon } from "@/components/ui/icon";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
 import { GhlInquiriesSection } from "@/components/admin/company-ghl-inquiries";
 import {
+  DomainMatchesSection,
+  MergedNamesSection,
+  MergeIntoSection,
+} from "@/components/admin/company-merge";
+import {
   approveContactAction,
   excludeContactAction,
   restoreContactAction,
@@ -22,6 +27,12 @@ import {
   type SfOpportunityRow,
   type SfPandaDocDocumentRow,
 } from "@/lib/admin/companies";
+import {
+  searchMergeTargets,
+  type DomainMatch,
+  type MergedName,
+  type MergeTarget,
+} from "@/lib/admin/company-merges";
 import { getUserRole, requireAdminUser } from "@/lib/admin/users";
 import { pandaDocDocumentUrl } from "@/lib/pandadoc/documents";
 
@@ -83,7 +94,7 @@ const pushStatusTones: Record<SfContactRow["push_status"], BadgeTone> = {
 
 type CompanyDetailPageProps = {
   params: Promise<{ sfId: string }>;
-  searchParams: Promise<{ notice?: string; error?: string }>;
+  searchParams: Promise<{ notice?: string; error?: string; mergeSearch?: string }>;
 };
 
 export default async function CompanyDetailPage({
@@ -99,14 +110,25 @@ export default async function CompanyDetailPage({
   // Ids are Salesforce ids or "ghl:" plus letters, digits and spaces, so a
   // "%" only ever comes from URL encoding.
   const sfId = rawId.includes("%") ? decodeURIComponent(rawId) : rawId;
-  const { notice, error } = await searchParams;
+  const { notice, error, mergeSearch = "" } = await searchParams;
   const detail = await getCompanyDetail(sfId);
   if (!detail) notFound();
+  const returnTo = `/admin/companies/${encodeURIComponent(sfId)}`;
 
   if (detail.kind === "ghl") {
+    const nameKey = detail.stats.name_key ?? "";
     return (
       <GhlCompanyPage
+        domainMatches={detail.domainMatches}
+        error={error}
         inquiries={detail.ghlInquiries}
+        mergedNames={detail.mergedNames}
+        mergeResults={
+          mergeSearch ? await searchMergeTargets(mergeSearch, nameKey) : []
+        }
+        mergeSearch={mergeSearch}
+        notice={notice}
+        returnTo={returnTo}
         stats={detail.stats}
         userEmail={user.email}
       />
@@ -122,6 +144,8 @@ export default async function CompanyDetailPage({
     portalEventByOpportunity,
     duplicates,
     ghlInquiries,
+    mergedNames,
+    domainMatches,
   } = detail;
 
   const wonValue = opportunities
@@ -231,6 +255,20 @@ export default async function CompanyDetailPage({
         />
       ) : null}
 
+      <MergedNamesSection mergedNames={mergedNames} returnTo={returnTo} />
+
+      {stats?.name_key ? (
+        <DomainMatchesSection
+          company={{
+            nameKey: stats.name_key,
+            name: account.name || "This company",
+            source: "salesforce",
+          }}
+          matches={domainMatches}
+          returnTo={returnTo}
+        />
+      ) : null}
+
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <section className="rounded-xl border border-slate-200 bg-white">
           <header className="border-b border-slate-200 px-5 py-4">
@@ -304,12 +342,30 @@ export default async function CompanyDetailPage({
 function GhlCompanyPage({
   stats,
   inquiries,
+  mergedNames,
+  domainMatches,
+  mergeSearch,
+  mergeResults,
+  returnTo,
+  notice,
+  error,
   userEmail,
 }: {
   stats: CompanyDirectoryRow;
   inquiries: GhlInquiryRow[];
+  mergedNames: MergedName[];
+  domainMatches: DomainMatch[];
+  mergeSearch: string;
+  mergeResults: MergeTarget[];
+  returnTo: string;
+  notice: string | undefined;
+  error: string | undefined;
   userEmail: string | undefined;
 }) {
+  const company = {
+    nameKey: stats.name_key ?? "",
+    name: stats.name || "This company",
+  };
   return (
     <AdminShell
       backHref="/admin/companies"
@@ -319,6 +375,10 @@ function GhlCompanyPage({
       title={stats.name || "(unnamed company)"}
       userEmail={userEmail}
     >
+      {notice ? <FlashBanner>{notice}</FlashBanner> : null}
+
+      {error ? <FlashBanner tone="error">{error}</FlashBanner> : null}
+
       <section className="grid gap-4 md:grid-cols-3 xl:grid-cols-6">
         <AdminStatCard
           hint="Every stage, booked or not"
@@ -352,6 +412,18 @@ function GhlCompanyPage({
         />
       </section>
       <GhlInquiriesSection companyName={stats.name} inquiries={inquiries} />
+      <MergedNamesSection mergedNames={mergedNames} returnTo={returnTo} />
+      <DomainMatchesSection
+        company={{ ...company, source: "ghl" }}
+        matches={domainMatches}
+        returnTo={returnTo}
+      />
+      <MergeIntoSection
+        company={company}
+        results={mergeResults}
+        returnTo={returnTo}
+        search={mergeSearch}
+      />
     </AdminShell>
   );
 }

@@ -1,3 +1,9 @@
+import {
+  loadDomainMatches,
+  loadMergedNames,
+  type DomainMatch,
+  type MergedName,
+} from "@/lib/admin/company-merges";
 import { ghlCompanyKeyFromId } from "@/lib/admin/company-name";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
@@ -227,11 +233,18 @@ export type CompanyDetail =
       portalEventByOpportunity: Map<string, string>;
       /** GHL inquiries whose company name matches this account, newest first. */
       ghlInquiries: GhlInquiryRow[];
+      /** Names merged into this company. */
+      mergedNames: MergedName[];
+      /** GHL-only companies at the same email domain (merge suggestions). */
+      domainMatches: DomainMatch[];
     }
   | {
       kind: "ghl";
       stats: CompanyDirectoryRow;
       ghlInquiries: GhlInquiryRow[];
+      mergedNames: MergedName[];
+      /** Companies at the same email domain (merge suggestions). */
+      domainMatches: DomainMatch[];
     };
 
 // GHL inquiries for one company name key, newest first. Fails soft (before
@@ -334,11 +347,12 @@ export async function getCompanyDetail(
   if (ghlCompanyKeyFromId(id)) {
     const stats = await loadDirectoryRow(supabase, id);
     if (!stats) return null;
-    return {
-      kind: "ghl",
-      stats,
-      ghlInquiries: await loadGhlInquiries(supabase, stats.name_key),
-    };
+    const [ghlInquiries, mergedNames, domainMatches] = await Promise.all([
+      loadGhlInquiries(supabase, stats.name_key),
+      loadMergedNames(supabase, stats.name_key),
+      loadDomainMatches(supabase, stats.name_key, "ghl"),
+    ]);
+    return { kind: "ghl", stats, ghlInquiries, mergedNames, domainMatches };
   }
 
   const sfId = id;
@@ -354,7 +368,15 @@ export async function getCompanyDetail(
 
   const stats = await loadDirectoryRow(supabase, sfId);
 
-  const [contacts, opportunities, duplicates, ghlInquiries] = await Promise.all([
+  const nameKey = stats?.name_key ?? null;
+  const [
+    contacts,
+    opportunities,
+    duplicates,
+    ghlInquiries,
+    mergedNames,
+    domainMatches,
+  ] = await Promise.all([
     supabase
       .from("sf_contacts")
       .select("*")
@@ -368,8 +390,10 @@ export async function getCompanyDetail(
       .order("event_date", { ascending: false, nullsFirst: false })
       .order("close_date", { ascending: false, nullsFirst: false })
       .limit(OPPORTUNITY_LIMIT),
-    loadDuplicates(supabase, sfId, account.name, stats?.name_key ?? null),
-    loadGhlInquiries(supabase, stats?.name_key ?? null),
+    loadDuplicates(supabase, sfId, account.name, nameKey),
+    loadGhlInquiries(supabase, nameKey),
+    loadMergedNames(supabase, nameKey),
+    loadDomainMatches(supabase, nameKey, "salesforce"),
   ]);
 
   if (contacts.error) {
@@ -401,6 +425,8 @@ export async function getCompanyDetail(
     duplicates,
     portalEventByOpportunity,
     ghlInquiries,
+    mergedNames,
+    domainMatches,
   };
 }
 

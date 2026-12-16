@@ -54,7 +54,12 @@ function GhlInquiryRowItem({
   inquiry: GhlInquiryRow;
   companyName: string | null;
 }) {
-  // The name as the client typed it, when it differs from the company's.
+  // How the inquiry was matched, when it wasn't by the company's own name:
+  // no name given (matched by email domain), or a name typed differently.
+  const matchedByDomain =
+    inquiry.matched_by === "domain" && inquiry.email_domain
+      ? inquiry.email_domain
+      : null;
   const enteredAs =
     inquiry.company_name &&
     inquiry.company_name.trim().toLowerCase() !== (companyName ?? "").trim().toLowerCase()
@@ -77,6 +82,11 @@ function GhlInquiryRowItem({
           {inquiry.event_name || "(unnamed event)"}
         </Link>
         <p className="truncate text-sm text-slate-600">{facts.join(" · ")}</p>
+        {matchedByDomain ? (
+          <p className="truncate text-xs text-slate-500">
+            No company given; matched by the email domain @{matchedByDomain}
+          </p>
+        ) : null}
         {enteredAs ? (
           <p className="truncate text-xs text-slate-500">
             Company entered as &ldquo;{enteredAs}&rdquo;

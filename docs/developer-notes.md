@@ -1,6 +1,6 @@
 # Developer Notes — Whitewater Event Ecosystem
 
-_Last updated: 2026-12-08. This is the engineering record for the portal app,
+_Last updated: 2026-12-16. This is the engineering record for the portal app,
 GoHighLevel (GHL), and PandaDoc: how the pieces fit, where data lives, when
 syncs fire, what configuration exists, and a changelog. The user-facing
 guide is [manual.md](manual.md) — it is rendered inside the app at
@@ -200,7 +200,29 @@ the inquiry webhook; it writes only `companyName`, so the event-id
 write-back's retry status is untouched) and from every full event sync.
 Existing events: `scripts/backfill-inquiry-companies.ts`. Before the
 migration is applied, `listCompanies` / `getCompanyDetail` fall back to the
-Salesforce-only view. Inquiries with no company name aren't listed.
+Salesforce-only view.
+
+**Company merges and email domains (2026-12-16).** Migration
+`20261216100000_company_merges_and_domains` redefines `company_ghl_inquiries`
+and `company_directory`. `company_merges` (`from_key` → `into_key`, plus
+`merged_by`) maps a GHL-only company's name key onto another company's key;
+an inquiry whose typed key (`entered_key`) is a `from_key` gets `name_key` =
+`into_key` (`matched_by = 'merge'`), so future inquiries typed the same way
+follow. Merging re-points rows that pointed at the merged key (no chains);
+undo deletes the row. Salesforce keys are never `from_key` (checked in
+`mergeCompany`, `src/lib/admin/company-merges.ts`). An inquiry with no
+company name takes the key most people at its email domain have
+(`business_email_domain`: lowercased part after `@`, null for personal mail
+and whitewater.org/usnwc.org), counting named GHL inquiries and Salesforce
+contacts (account name key, merges applied), only when that key has more
+than half the votes (`matched_by = 'domain'`); otherwise it isn't listed.
+Named inquiries never move by domain. `company_email_domains` (people per
+key per domain) feeds the company page's **Possibly the same company**
+suggestions (`loadDomainMatches`): on a GHL-only page every other key at a
+shared domain, on a Salesforce page only GHL-only keys. The GHL company's
+display name prefers names typed as its own key over merged-in aliases.
+UI: `src/components/admin/company-merge.tsx`, actions in
+`src/app/admin/companies/actions.ts` (managers only).
 
 **Booked events import (2026-12-04).** `importSalesforceBookedEvents`
 (`src/lib/salesforce/event-import-run.ts`; rules in `event-import.ts`)
@@ -783,6 +805,7 @@ When you ship a feature, ask:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-16 | **Company merges and email-domain matching.** Migration `20261216100000_company_merges_and_domains`: table `company_merges`, function `business_email_domain`, views `company_ghl_inquiries` (adds `entered_key`, `matched_by`, `email_domain`; includes nameless inquiries matched by domain), `company_email_domains`, and `company_directory` (display-name tweak). Rules in §2 "Company merges and email domains". Company page: **Merge into another company** (GHL-only companies; GET search `mergeSearch`, `searchMergeTargets`), **Merged names** with **Undo merge**, and **Possibly the same company** domain suggestions; inquiry rows say when they were matched by email domain. Types added to `src/types/database.ts` by hand. |
 | 2026-12-14 | **Facilitator saves keep the contact's tags; returning callers get a new deal.** From an audit of every GHL write after the phone-inquiry tag bug. **Facilitator:** `upsertFacilitatorContact` (`src/lib/ghl/contacts.ts`) sent `tags: ["facilitator"]` in `/contacts/upsert`, so saving a facilitator whose email or phone matched an existing contact (reachable from the client portal) replaced that contact's whole tag list; it now upserts with no tags and adds the tag with `setContactTag` (failure logged as `facilitator_contact_tag`). **Repeat callers:** the phone inquiry's duplicate check (`findOpenOpportunityForContact`, `src/lib/ghl/phone-inquiries.ts`) searched `status=open`, but the portal closes deals by stage and never sets GHL's won/lost status, so a past Booked or Lost deal blocked a returning client's new inquiry. It now skips opportunities in a closed stage (`isClosedStage` in `src/lib/ghl/stage-move.ts`: the Booked stage id or name, or Lost by name; tested in `tests/ghl/stage-move.test.mjs`). |
 | 2026-12-14 | **Phone inquiries no longer wipe a returning contact's tags.** Found while setting up the SMS test: the phone inquiry sent `tags: ["inquiry-phone"]` in `/contacts/upsert`, and GHL treats that as the whole list on an existing contact, so a returning caller lost every other tag (chase tags, `follow-ups-paused`, anything set in GHL). `upsertInquiryContact` (`src/lib/ghl/phone-inquiries.ts`) now sends no tags and adds `inquiry-phone` with `setContactTag`. |
 | 2026-12-14 | **STOP texts now hide SMS in the drawer.** Found in the first live SMS test after Whitewater's texting approval: a STOP reply sets the contact's `dndSettings.SMS.status` (and RCS) to `permanent` with message `STOP_KEYWORD`, but `parseDnd` only blocked a channel on `active`, so the drawer kept offering SMS. `parseDnd` moved to `src/lib/ghl/contact-dnd.ts` (no app imports, so it is unit tested in `tests/ghl/contact-dnd.test.mjs`) and blocks on `active` or `permanent`; only `inactive` or no entry leaves a channel open. |

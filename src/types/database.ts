@@ -588,6 +588,24 @@ export type Database = {
         >;
         Relationships: [];
       };
+      company_merges: {
+        Row: {
+          from_key: string;
+          into_key: string;
+          merged_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          from_key: string;
+          into_key: string;
+          merged_by?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["company_merges"]["Insert"]
+        >;
+        Relationships: [];
+      };
       ghl_contact_replies: {
         Row: {
           ghl_contact_id: string;
@@ -1097,20 +1115,35 @@ export type Database = {
         Row: {
           event_id: string;
           name_key: string;
+          entered_key: string | null;
+          matched_by: "name" | "merge" | "domain";
           company_name: string | null;
           event_name: string | null;
           event_date: string | null;
           ghl_contact_id: string | null;
           contact_name: string | null;
           contact_email: string | null;
+          email_domain: string | null;
           coordinator_name: string | null;
           booked: boolean;
           created_at: string;
         };
         Relationships: [];
       };
+      company_email_domains: {
+        Row: {
+          name_key: string;
+          email_domain: string;
+          people: number;
+        };
+        Relationships: [];
+      };
     };
     Functions: {
+      business_email_domain: {
+        Args: { email: string | null };
+        Returns: string | null;
+      };
       company_name_key: {
         Args: { name: string | null };
         Returns: string | null;
