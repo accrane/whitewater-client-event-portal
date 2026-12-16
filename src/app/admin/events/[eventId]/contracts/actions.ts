@@ -106,17 +106,24 @@ export async function refreshContractAction(
   return contract;
 }
 
-// "Paying by check" on a signed contract: books the event's held rooms now
-// instead of waiting for a PandaDoc payment. Clearing it leaves the rooms be.
+// "Paying by check" or "First payment received" (a PandaDoc payment plan) on
+// a signed contract: books the event's held rooms now instead of waiting for
+// PandaDoc to show the contract paid. Clearing it leaves the rooms be.
 export async function setContractPayingByCheckAction(
   eventId: string,
   contractId: string,
   payingByCheck: boolean,
+  kind: "check" | "first_payment" = "check",
 ): Promise<PayingByCheckOutcome> {
   const { user } = await requireStaffUser();
   try {
     const outcome = payingByCheck
-      ? await markContractPayingByCheck(eventId, contractId, user.email ?? null)
+      ? await markContractPayingByCheck(
+          eventId,
+          contractId,
+          user.email ?? null,
+          kind === "first_payment" ? "first_payment" : "check",
+        )
       : await clearContractPayingByCheck(eventId, contractId, user.email ?? null);
     revalidateContracts(eventId);
     revalidatePath("/admin/calendar");

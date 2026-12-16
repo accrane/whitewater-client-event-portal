@@ -452,10 +452,10 @@ export function buildCoordinatorSteps(
       label: "First payment received",
       autoDone: paid || Boolean(sf?.paid),
       doneDetail: paid
-        ? "Paid in PandaDoc, or paying by check. The rooms are booked."
+        ? "Paid in PandaDoc, paying by check, or the first installment received. The rooms are booked."
         : "Paid in PandaDoc while the event was in Salesforce. Check the remaining balance.",
       todoDetail:
-        "Ticks itself when PandaDoc shows the payment. Paying by check? Mark it on the contract.",
+        "Ticks itself when PandaDoc shows the payment. Paying by check, or on a PandaDoc payment plan? Mark it on the contract.",
       due: before(
         input.expedited
           ? FIRST_PAYMENT_DAYS_BEFORE_EXPEDITED

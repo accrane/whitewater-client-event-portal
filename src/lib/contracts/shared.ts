@@ -101,6 +101,10 @@ export type EventContract = {
   // PandaDoc, which counts as the payment that books the rooms.
   payByCheckAt: string | null;
   payByCheckBy: string | null;
+  // How payByCheckAt was marked: "check" (paid outside PandaDoc) or
+  // "first_payment" (first installment of a PandaDoc payment plan, which
+  // PandaDoc itself doesn't report).
+  manualPaymentKind: ManualPaymentKind | null;
   // When this contract's payment (or check) booked the event's rooms.
   roomsBookedAt: string | null;
   // Short-lived download link for the archived signed PDF (admin only).
@@ -167,12 +171,20 @@ export function parseSignedContractSteps(value: unknown): SignedContractStep[] {
 
 // A contract's first payment: PandaDoc reports it paid (the client paid on
 // the step after signing, or someone marked it paid in PandaDoc), or a
-// coordinator marked it "Paying by check". A signature alone isn't one.
+// coordinator marked it "Paying by check" or "First payment received" (a
+// PandaDoc payment plan stays waiting_pay until the last installment). A
+// signature alone isn't one.
 export function contractPaymentReceived(contract: {
   pandadocStatus: string | null;
   payByCheckAt: string | null;
 }): boolean {
   return contract.pandadocStatus === "document.paid" || Boolean(contract.payByCheckAt);
+}
+
+export type ManualPaymentKind = "check" | "first_payment";
+
+export function parseManualPaymentKind(value: string | null | undefined): ManualPaymentKind | null {
+  return value === "check" || value === "first_payment" ? value : null;
 }
 
 // Short payment note for a signed contract in lists ("Signed · Paid").
@@ -181,10 +193,15 @@ export function contractPaymentLabel(contract: {
   status: ContractStatus;
   pandadocStatus: string | null;
   payByCheckAt: string | null;
+  manualPaymentKind?: ManualPaymentKind | null;
 }): string | null {
   if (contract.status !== "completed") return null;
   if (contract.pandadocStatus === "document.paid") return "Paid";
-  if (contract.payByCheckAt) return "Paying by check";
+  if (contract.payByCheckAt) {
+    return contract.manualPaymentKind === "first_payment"
+      ? "First payment received"
+      : "Paying by check";
+  }
   if (contract.pandadocStatus === "document.waiting_pay") return "Payment pending";
   return "No PandaDoc payment";
 }

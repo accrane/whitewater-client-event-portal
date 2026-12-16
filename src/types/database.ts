@@ -34,6 +34,7 @@ export type Database = {
           signed_actions_attempts: number;
           signed_actions_running_until: string | null;
           pay_by_check_at: string | null;
+          manual_payment_kind: string | null;
           pay_by_check_by: string | null;
           rooms_booked_at: string | null;
           signed_pdf_bucket: string | null;
@@ -74,6 +75,7 @@ export type Database = {
           signed_actions_attempts?: number;
           signed_actions_running_until?: string | null;
           pay_by_check_at?: string | null;
+          manual_payment_kind?: string | null;
           pay_by_check_by?: string | null;
           rooms_booked_at?: string | null;
           signed_pdf_bucket?: string | null;
@@ -114,6 +116,7 @@ export type Database = {
           signed_actions_attempts?: number;
           signed_actions_running_until?: string | null;
           pay_by_check_at?: string | null;
+          manual_payment_kind?: string | null;
           pay_by_check_by?: string | null;
           rooms_booked_at?: string | null;
           signed_pdf_bucket?: string | null;

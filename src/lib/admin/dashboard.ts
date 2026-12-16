@@ -196,6 +196,9 @@ export type DashboardContract = {
   status: Database["public"]["Enums"]["event_contract_status"];
   pandadocStatus: string | null;
   payByCheckAt: string | null;
+  // "first_payment": the first installment of a PandaDoc payment plan was
+  // marked received; otherwise a check.
+  manualPaymentKind: "check" | "first_payment" | null;
   amount: number;
   completedAt: string | null;
 };
@@ -207,6 +210,7 @@ type ContractListRow = {
   status: Database["public"]["Enums"]["event_contract_status"];
   pandadoc_status: string | null;
   pay_by_check_at: string | null;
+  manual_payment_kind: string | null;
   subtotal: number | string | null;
   grand_total: number | string | null;
   completed_at: string | null;
@@ -221,13 +225,17 @@ function mapContractListRow(row: ContractListRow): DashboardContract {
     status: row.status,
     pandadocStatus: row.pandadoc_status,
     payByCheckAt: row.pay_by_check_at,
+    manualPaymentKind:
+      row.manual_payment_kind === "first_payment" || row.manual_payment_kind === "check"
+        ? row.manual_payment_kind
+        : null,
     amount: Number.isFinite(amount) ? amount : 0,
     completedAt: row.completed_at,
   };
 }
 
 const CONTRACT_LIST_COLUMNS =
-  "id, event_id, name, status, pandadoc_status, pay_by_check_at, subtotal, grand_total, completed_at";
+  "id, event_id, name, status, pandadoc_status, pay_by_check_at, manual_payment_kind, subtotal, grand_total, completed_at";
 
 // Most recently signed contracts across every event.
 export async function listRecentlySignedContracts(
@@ -281,7 +289,8 @@ export type ContractDeadlineState =
   | "awaiting_approval"
   | "awaiting_signature"
   | "unpaid"
-  | "check_pending";
+  | "check_pending"
+  | "installments_pending";
 
 // Whitewater needs contracts signed and paid two weeks before the event.
 // From three weeks out, an event whose contracts aren't signed shows on the
@@ -290,7 +299,8 @@ export type ContractDeadlineState =
 // definition, so their rule is "signed and paid before the event day":
 // unsigned inside three days, or unpaid inside one. A contract marked
 // "Paying by check" is still unpaid until someone marks it paid in PandaDoc,
-// but reads as a check on its way. Returns null when the event is in the
+// but reads as a check on its way; "First payment received" (a PandaDoc
+// payment plan) reads as installments still coming. Returns null when the event is in the
 // clear.
 export function contractDeadlineState(
   contracts: DashboardContract[],
@@ -322,7 +332,9 @@ export function contractDeadlineState(
     (contract) => contract.pandadocStatus === "document.waiting_pay",
   );
   if (unpaid.length === 0) return null;
-  return unpaid.every((contract) => contract.payByCheckAt)
-    ? "check_pending"
-    : "unpaid";
+  if (!unpaid.every((contract) => contract.payByCheckAt)) return "unpaid";
+  // On a PandaDoc payment plan the rest is still coming in installments.
+  return unpaid.some((contract) => contract.manualPaymentKind === "first_payment")
+    ? "installments_pending"
+    : "check_pending";
 }

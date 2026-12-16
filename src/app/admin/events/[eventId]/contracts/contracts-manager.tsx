@@ -429,8 +429,9 @@ function ContractCard({
 }
 
 // Where a signed contract stands on payment, which is what books the rooms:
-// paid in PandaDoc, marked "Paying by check", or still waiting — with the
-// switch for clients who pay outside PandaDoc.
+// paid in PandaDoc, marked "Paying by check" or "First payment received" (a
+// PandaDoc payment plan, which PandaDoc only reports once fully paid), or
+// still waiting — with the switches for both.
 function ContractPayment({
   contract,
   eventId,
@@ -441,13 +442,17 @@ function ContractPayment({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const setPayingByCheck = (payingByCheck: boolean) => {
+  const setPayingByCheck = (
+    payingByCheck: boolean,
+    kind: "check" | "first_payment" = "check",
+  ) => {
     setError(null);
     startTransition(async () => {
       const result = await setContractPayingByCheckAction(
         eventId,
         contract.id,
         payingByCheck,
+        kind,
       );
       if (!result.ok) setError(explainContractError(result.error));
     });
@@ -463,6 +468,29 @@ function ContractPayment({
       <p className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
         Paid in PandaDoc. {roomsText}
       </p>
+    );
+  }
+
+  if (contract.payByCheckAt && contract.manualPaymentKind === "first_payment") {
+    return (
+      <div className="mt-3 rounded-lg border border-sky-200 bg-sky-100 px-3 py-2 text-xs text-sky-900">
+        <p>
+          First payment received (PandaDoc payment plan) — marked{" "}
+          {formatDateTime(contract.payByCheckAt)}
+          {contract.payByCheckBy ? ` by ${contract.payByCheckBy}` : ""}.{" "}
+          {roomsText} PandaDoc shows the contract as paid once the last
+          installment is in.
+        </p>
+        <button
+          className="mt-1 font-semibold underline-offset-2 hover:underline disabled:opacity-50"
+          disabled={pending}
+          onClick={() => setPayingByCheck(false)}
+          type="button"
+        >
+          {pending ? "Saving…" : "Undo first payment"}
+        </button>
+        {errorLine}
+      </div>
     );
   }
 
@@ -513,6 +541,23 @@ function ContractPayment({
             : "The client pays outside PandaDoc: books the event's held rooms now."}
         </span>
       </div>
+      {contract.pandadocStatus === "document.waiting_pay" ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <button
+            className={buttonClasses("secondary", "sm")}
+            disabled={pending}
+            onClick={() => setPayingByCheck(true, "first_payment")}
+            type="button"
+          >
+            {pending ? "Saving…" : "First payment received"}
+          </button>
+          <span>
+            On a PandaDoc payment plan and the first installment is paid
+            {contract.roomsBookedAt ? "." : ": books the event's held rooms now."}{" "}
+            PandaDoc only shows it paid after the last installment.
+          </span>
+        </div>
+      ) : null}
       {errorLine}
     </div>
   );

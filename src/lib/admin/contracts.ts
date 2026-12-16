@@ -47,6 +47,7 @@ import {
   failedSignedContractSteps,
   isCountedLineItem,
   parseContractLineItems,
+  parseManualPaymentKind,
   parseSignedContractSteps,
   signedContractStepsToRun,
   toNumber,
@@ -56,6 +57,7 @@ import {
   type ContractStatus,
   type ContractTemplateLayout,
   type EventContract,
+  type ManualPaymentKind,
   type SignedContractStep,
 } from "@/lib/contracts/shared";
 import type { Database, Json } from "@/types/database";
@@ -112,6 +114,7 @@ function mapContractRow(
     signedActionsPending: parseSignedContractSteps(row.signed_actions_pending),
     payByCheckAt: row.pay_by_check_at,
     payByCheckBy: row.pay_by_check_by,
+    manualPaymentKind: parseManualPaymentKind(row.manual_payment_kind),
     roomsBookedAt: row.rooms_booked_at,
     signedPdfUrl,
     lastError: row.last_error,
@@ -1217,6 +1220,7 @@ export type AdminContractListItem = {
   updatedAt: string;
   lastError: string | null;
   payByCheckAt: string | null;
+  manualPaymentKind: ManualPaymentKind | null;
   // The manager's PandaDoc rejection, while it stands (status "rejected").
   reviewNotes: string | null;
   rejectedAt: string | null;
@@ -1259,6 +1263,7 @@ export async function listAllContracts(): Promise<AdminContractListItem[]> {
     | "updated_at"
     | "last_error"
     | "pay_by_check_at"
+    | "manual_payment_kind"
     | "review_notes"
     | "rejected_at"
     | "rejected_by"
@@ -1269,7 +1274,7 @@ export async function listAllContracts(): Promise<AdminContractListItem[]> {
     const { data, error, count } = await supabase
       .from("event_contracts")
       .select(
-        "id, event_id, name, status, pandadoc_status, pandadoc_document_id, recipient_name, subtotal, grand_total, created_at, sent_at, viewed_at, completed_at, updated_at, last_error, pay_by_check_at, review_notes, rejected_at, rejected_by",
+        "id, event_id, name, status, pandadoc_status, pandadoc_document_id, recipient_name, subtotal, grand_total, created_at, sent_at, viewed_at, completed_at, updated_at, last_error, pay_by_check_at, manual_payment_kind, review_notes, rejected_at, rejected_by",
         { count: "exact" },
       )
       // id breaks created_at ties so pages don't overlap or skip.
@@ -1323,6 +1328,7 @@ export async function listAllContracts(): Promise<AdminContractListItem[]> {
     updatedAt: row.updated_at,
     lastError: row.last_error,
     payByCheckAt: row.pay_by_check_at,
+    manualPaymentKind: parseManualPaymentKind(row.manual_payment_kind),
     reviewNotes: row.review_notes,
     rejectedAt: row.rejected_at,
     rejectedBy: row.rejected_by,
@@ -1609,9 +1615,12 @@ async function runSignedSteps(row: ContractRow): Promise<ContractRow> {
     !firstRun &&
     steps.includes("reservations") &&
     !parseSignedContractSteps(row.signed_actions_pending).includes("reservations");
+  const markedBy = row.pay_by_check_by ? ` by ${row.pay_by_check_by}` : "";
   const paidHow =
     row.pay_by_check_at && row.pandadoc_status !== "document.paid"
-      ? `marked as paying by check${row.pay_by_check_by ? ` by ${row.pay_by_check_by}` : ""}`
+      ? row.manual_payment_kind === "first_payment"
+        ? `first payment of a PandaDoc payment plan marked received${markedBy}`
+        : `marked as paying by check${markedBy}`
       : "paid in PandaDoc";
 
   await logIntegrationEvent({
@@ -1724,11 +1733,15 @@ export type PayingByCheckOutcome =
 // books the rooms will never show there. Marking a signed contract counts as
 // that payment and books the event's held rooms now, through the same rooms
 // step a PandaDoc payment runs (if another sync holds the steps' lease, that
-// sync or the next one books them).
+// sync or the next one books them). "First payment received" does the same
+// for a PandaDoc payment plan: PandaDoc keeps it waiting_pay until the last
+// installment and its API doesn't report single installments, so the
+// coordinator marks the first one.
 export async function markContractPayingByCheck(
   eventId: string,
   contractId: string,
   markedBy: string | null,
+  kind: ManualPaymentKind = "check",
 ): Promise<PayingByCheckOutcome> {
   const row = await getContractRow(contractId);
   if (!row || row.event_id !== eventId) {
@@ -1737,7 +1750,10 @@ export async function markContractPayingByCheck(
   if (row.status !== "completed") {
     return {
       ok: false,
-      error: "Only a signed contract can be marked as paying by check.",
+      error:
+        kind === "first_payment"
+          ? "Only a signed contract can have its first payment marked."
+          : "Only a signed contract can be marked as paying by check.",
     };
   }
   if (row.pandadoc_status === "document.paid") {
@@ -1751,10 +1767,13 @@ export async function markContractPayingByCheck(
   // rooms waited for payment were all stamped rooms_booked_at, so without
   // this the click did nothing for them.)
   let updated = row.pay_by_check_at
-    ? row
+    ? row.manual_payment_kind === kind
+      ? row
+      : await updateContractRow(row.id, { manual_payment_kind: kind })
     : await updateContractRow(row.id, {
         pay_by_check_at: new Date().toISOString(),
         pay_by_check_by: markedBy,
+        manual_payment_kind: kind,
         rooms_booked_at: null,
       });
   if (signedStepsToRun(updated).length > 0) {
@@ -1791,6 +1810,7 @@ export async function clearContractPayingByCheck(
     updated = await updateContractRow(row.id, {
       pay_by_check_at: null,
       pay_by_check_by: null,
+      manual_payment_kind: null,
       ...(paidInPandaDoc
         ? {}
         : {
@@ -1806,11 +1826,12 @@ export async function clearContractPayingByCheck(
       eventType: "contract_pay_by_check_cleared",
       portalEventId: row.event_id,
       status: "success",
-      message: `"Paying by check" was removed from the contract${clearedBy ? ` by ${clearedBy}` : ""}; its rooms were left as they are.`,
+      message: `"${row.manual_payment_kind === "first_payment" ? "First payment received" : "Paying by check"}" was removed from the contract${clearedBy ? ` by ${clearedBy}` : ""}; its rooms were left as they are.`,
       details: {
         contract_id: row.id,
         marked_at: row.pay_by_check_at,
         marked_by: row.pay_by_check_by,
+        kind: row.manual_payment_kind,
       },
     });
   }

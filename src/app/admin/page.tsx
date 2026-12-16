@@ -104,6 +104,7 @@ const deadlineCopy: Record<
   awaiting_signature: { label: "Awaiting signature", tone: "warning" },
   unpaid: { label: "Signed, unpaid", tone: "warning" },
   check_pending: { label: "Signed, check pending", tone: "warning" },
+  installments_pending: { label: "Signed, installments pending", tone: "warning" },
 };
 
 type AdminDashboardPageProps = {

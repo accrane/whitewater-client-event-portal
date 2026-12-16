@@ -469,6 +469,14 @@ sitting in another table.
   check arrives, mark the document paid in PandaDoc. **Not paying by check**
   undoes the mark, but it doesn't put the rooms back on hold; do that under
   Room bookings if needed.
+- **Payment plans (installments):** if a contract's payments are split into
+  installments in PandaDoc, PandaDoc keeps it at "Waiting for payment" until
+  the last installment is paid and doesn't tell the portal about the ones
+  before. So when the client pays the first installment, click **First
+  payment received** on the contract's card. Like Paying by check, it books
+  the event's held rooms right away and shows your name and the time.
+  PandaDoc marks the contract Paid by itself after the last installment.
+  **Undo first payment** removes the mark and leaves the rooms as they are.
 - **If one of those steps doesn't go through** (GHL was down for a
   moment, say), the contract shows an amber **Still to do** list instead of
   the green signed note. The portal tries again on its own every few
@@ -636,7 +644,7 @@ contact and opportunity are otherwise untouched.
 
 | Screen | What it's for |
 | --- | --- |
-| **Dashboard** | Covers whoever the top bar's **Viewing** choice shows: managers see the whole portal; a coordinator starts on their own events — the tiles count those events, every list below shows only those, and there is no coordinator filter — and can switch to **All coordinators** (with the coordinator filter) or to one coordinator. The Integration review tile is managers only, since they act on it from the logs. Metric tiles, then a filter row (the same coordinator, group size, event date, and group type filters as Opportunities, plus **My events** to see only your own; the coordinator part only when viewing everyone), then: **Vendor submissions** awaiting approval; **Upcoming events** split into today (including multi-day events already under way, shown as Day 2 of 3) and the next seven days; **Contracts** with recently signed ones and a red **Needs attention** list — launched events within three weeks with no signed contract and, inside two weeks, signed-but-unpaid ones (shown as **Signed, check pending** when every unpaid contract is marked Paying by check), with an **All upcoming** switch that lists every launched event still missing a signed contract however far out; **Paused follow-ups** older than 14 days. The filters narrow every list; the metric tiles stay portal-wide for managers. |
+| **Dashboard** | Covers whoever the top bar's **Viewing** choice shows: managers see the whole portal; a coordinator starts on their own events — the tiles count those events, every list below shows only those, and there is no coordinator filter — and can switch to **All coordinators** (with the coordinator filter) or to one coordinator. The Integration review tile is managers only, since they act on it from the logs. Metric tiles, then a filter row (the same coordinator, group size, event date, and group type filters as Opportunities, plus **My events** to see only your own; the coordinator part only when viewing everyone), then: **Vendor submissions** awaiting approval; **Upcoming events** split into today (including multi-day events already under way, shown as Day 2 of 3) and the next seven days; **Contracts** with recently signed ones and a red **Needs attention** list — launched events within three weeks with no signed contract and, inside two weeks, signed-but-unpaid ones (shown as **Signed, check pending** when every unpaid contract is marked Paying by check, or **Signed, installments pending** when one is on a payment plan with its first payment marked), with an **All upcoming** switch that lists every launched event still missing a signed contract however far out; **Paused follow-ups** older than 14 days. The filters narrow every list; the metric tiles stay portal-wide for managers. |
 | **Events** | Portal events, newest first, 50 to a page. Managers see every event; a coordinator starts on the events where they are the coordinator and can switch to everyone's or another coordinator's with **Viewing** in the top bar (an event is a coordinator's once a manager picks them as its Event Coordinator — when reserving rooms, at phone intake, by reassigning on the event page, or from the coordinator tab on an Opportunities card). An event with no coordinator yet only shows when viewing everyone. Pages are 50 to a page with Previous/Next at the bottom. Status filters (Draft, Launched, Past) show how many events each holds, and the search box finds an event by name, type, or coordinator across every page. An event with checklist sections the client has marked ready for review shows a **checklist** count, and one with vendors waiting shows a **vendor** count. Open one to work it. |
 | **New inquiry** | Phone intake form (creates the GHL contact and opportunity, then the draft event; Expedited opens the room-hold window) and the backfill list of GHL opportunities without a portal event. |
 | **Event page** | Summary (with the contracts list), coordinator, primary contact with the conversations, notes, and tasks buttons and the follow-ups pause switch, facilitator, room bookings, launch, review queues. |
@@ -667,7 +675,7 @@ it. Below it, every step is listed in six stages.
 | | Client portal launched | The portal is launched |
 | | Proposal sent to the client | A **Proposal** snippet was sent, the deal is in Proposal Sent, or the client has opened the proposal |
 | 4. Booked | Contract signed | The client signed |
-| | First payment received | PandaDoc shows the payment, or the contract is marked Paying by check |
+| | First payment received | PandaDoc shows the payment, or the contract is marked Paying by check or First payment received |
 | 5. Event prep | Client checklist set up | The checklist has at least one section |
 | | Schedule and notes set up | The schedule has at least one entry |
 | | Event facilitator added, if needed | The client's on-site contact is on file |
@@ -851,7 +859,8 @@ Payment, the wedding ones) work as they are. If you build a new one:
 - A contract can only be signed while it is sent or viewed — not while it
   is a draft or awaiting approval.
 - **Contract payments** are tracked on each signed contract: Payment
-  pending, Paid (in PandaDoc), Paying by check, or No PandaDoc payment. The
+  pending, Paid (in PandaDoc), Paying by check, First payment received (a
+  payment plan with installments still to come), or No PandaDoc payment. The
   event page's Contracts line and the Contracts page show the same note.
   The separate **Payment status** field on the event still comes from GHL.
 

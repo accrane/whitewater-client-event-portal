@@ -195,3 +195,23 @@ test("payment labels for signed contracts", () => {
     null,
   );
 });
+
+test("a payment plan's first installment reads as its own payment label", () => {
+  const signed = {
+    status: "completed",
+    pandadocStatus: "document.waiting_pay",
+    payByCheckAt: "2026-12-16T15:00:00Z",
+  };
+  assert.equal(
+    contractPaymentLabel({ ...signed, manualPaymentKind: "first_payment" }),
+    "First payment received",
+  );
+  assert.equal(contractPaymentLabel({ ...signed, manualPaymentKind: "check" }), "Paying by check");
+  // Rows marked before the kind existed are checks.
+  assert.equal(contractPaymentLabel(signed), "Paying by check");
+  assert.equal(
+    contractPaymentLabel({ ...signed, pandadocStatus: "document.paid", manualPaymentKind: "first_payment" }),
+    "Paid",
+  );
+  assert.equal(contractPaymentReceived({ ...signed, manualPaymentKind: "first_payment" }), true);
+});

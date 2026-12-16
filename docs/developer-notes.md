@@ -484,13 +484,21 @@ to GHL (`syncProposalLinksFromContracts`, below and §2).
   paid" in PandaDoc produces the same `document.paid`. A template with no
   payment step goes straight to `document.completed`, which is never a
   payment: its rooms wait for "Paying by check" or a manual booking.
-  **Installments** would break "first payment": PandaDoc keeps the document
-  in *waiting_pay* until the last installment is paid. The templates use
-  one-time payments plus separate Final Payment documents (checked
-  2026-09-24), so this doesn't arise today.
-- **Paying by check:** a coordinator-only switch on a signed, unpaid
-  contract (`markContractPayingByCheck`) counts as the payment and books the
-  rooms at once. The contract stays *waiting_pay* in PandaDoc until someone
+  **Installments** (a PandaDoc payment plan, set only in PandaDoc's editor;
+  the public API can't set or read payment schedules) keep the document in
+  *waiting_pay* until the last installment is paid, with no webhook or
+  details field per installment. The coordinator marks the first one with
+  **First payment received**, the same switch as Paying by check with
+  `event_contracts.manual_payment_kind = 'first_payment'` (see below).
+  The standard templates use one-time payments plus separate Final Payment
+  documents (checked 2026-09-24).
+- **Paying by check / First payment received:** a coordinator-only switch
+  on a signed, unpaid contract (`markContractPayingByCheck`, with `kind`
+  `check` or `first_payment`, stored in `manual_payment_kind` next to
+  `pay_by_check_at`) counts as the payment and books the rooms at once.
+  `first_payment` is only offered while PandaDoc shows *waiting_pay*; the
+  dashboard reads it as **Signed, installments pending**
+  (`installments_pending`). The contract stays *waiting_pay* in PandaDoc until someone
   marks it paid there, so the dashboard shows it as **Signed, check pending**
   (`contractDeadlineState` → `check_pending`) rather than plain unpaid.
 - **Payment status** on the event is still the GHL-synced field; the
@@ -805,6 +813,7 @@ When you ship a feature, ask:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-16 | **First payment received for PandaDoc payment plans.** PandaDoc's API can't set or read a payment schedule, and a document on installments stays `waiting_pay` until the last one, so the first installment never booked the rooms. Migration `20261216120000` adds `event_contracts.manual_payment_kind` (`check` / `first_payment`, existing marks backfilled as `check`). The Contracts tab's payment box gets a **First payment received** button while PandaDoc shows *waiting_pay*; it runs `markContractPayingByCheck(…, "first_payment")`, so rooms book exactly as for a check. `contractPaymentLabel` reads "First payment received", the dashboard state is `installments_pending` ("Signed, installments pending"), and the coordinator step text mentions it. Test in `tests/admin/contract-signed-steps.test.mjs`. |
 | 2026-12-16 | **"Don't email / Don't text" badge on Opportunities cards.** `doNotContactBadge` (`src/lib/admin/opportunity-badges.ts`, first in the column, red): **Don't email**, **Don't text** or **Don't email or text** from the contact's GHL DND (`parseDnd`; contact-level `dnd` counts as both). New input `doNotContact` (null = unknown, no badge). The board reads it live for the cards on screen with `fetchContactsDnd` (`src/lib/ghl/contacts.ts`): `POST /contacts/search` with `filters: [{ field: "id", operator: "eq", value: [ids] }]`, 100 ids per call, in parallel with the local reads; fails soft (no badge; the drawer still checks before sending). The opportunity search's embedded contact has no DND fields, which is why this one GHL read exists. Live check 2026-12-16: the id-list filter returned 3 of 3 contacts with `dnd`/`dndSettings`; two ids plus a bogus one took 311 ms. Tests in `tests/admin/opportunity-badges.test.mjs`; labels checked on a temporary fixture page. Not on the Won tab or the event page. |
 | 2026-12-16 | **Drawer sends fail closed on Do Not Disturb.** Checked both channels: `parseDnd` blocks Email on `dndSettings.Email.status` active/permanent (unsubscribe, DND switched on) exactly as it blocks SMS after a STOP, and `POST …/conversations` refuses a blocked channel for either. Gap fixed: when `fetchGhlContact` returned null (GHL error, timeout) the POST skipped the DND check and sent anyway; it now refuses with a 503 ("Couldn't check this contact's Do Not Disturb setting…"). Not covered: the event page doesn't flag DND (the Opportunities cards do, see the next entry up), and a free-text GHL note or an email reply saying "stop contacting me" sets no DND, so nothing in the portal can read it. GHL's own workflow emails and texts skip DND contacts on GHL's side. |
 | 2026-12-16 | **Room Calendar runs to 11 p.m.** Whitewater asked: groups regularly run to 9 or 10 p.m., 11 p.m. at the latest. `END_HOUR` (`src/lib/calendar/utils.ts`) 20 → 23, kept below 24 so no grid time (drag, resize, click) rolls into the next day; the time gutter labels the bottom line (11 PM) as well. The reservation form already offered any time of day. Checked on a temporary fixture page: 16 hourly rows, 7 AM to 11 PM, a 6–11 p.m. block reaching the bottom. |
