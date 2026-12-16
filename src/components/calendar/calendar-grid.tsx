@@ -440,6 +440,13 @@ export function CalendarGrid({
                 </span>
               </div>
             ))}
+            {/* The grid's last hour line, labelled above it so the day's end
+                time is visible without overflowing the grid. */}
+            <span
+              className="absolute right-2 bottom-0.5 text-[10px] text-slate-400"
+            >
+              {format(setHours(new Date(), END_HOUR), "h a")}
+            </span>
           </div>
 
           {/* Columns */}

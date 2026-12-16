@@ -15,7 +15,10 @@ import {
 
 export const HOUR_HEIGHT = 60; // px per hour
 export const START_HOUR = 7;
-export const END_HOUR = 20;
+// Bottom edge of the grid: 11 p.m., the latest a group runs (Whitewater,
+// 2026-12-16; groups regularly go to 9 or 10 p.m.). Keep it below 24 so no
+// grid time rolls over to the next day.
+export const END_HOUR = 23;
 export const TOTAL_HOURS = END_HOUR - START_HOUR;
 
 export function getWeekDays(date: Date): Date[] {
