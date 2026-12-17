@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs the same checks CI would before anything reaches main (a push to
+# main deploys production). Skip once with: git push --no-verify
+echo "pre-push: npm run check (types, lint, tests)"
+npm run check --silent || {
+  echo "pre-push: checks failed, push stopped. Fix them or use --no-verify."
+  exit 1
+}

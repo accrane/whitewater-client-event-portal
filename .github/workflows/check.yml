@@ -1,0 +1,19 @@
+# Types, lint and tests on every pull request and push to main. Agents
+# work through pull requests, so this is what they (and you) see before a
+# merge. Uses no secrets: the checks need no database or vendor access.
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run check

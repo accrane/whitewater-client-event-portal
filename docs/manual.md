@@ -537,6 +537,18 @@ Use the launch action at the bottom of the event page and tick the confirmation.
 - **The portal does not email the client.** GHL workflows send the link by
   email or text using that field — client messaging stays in GHL.
 
+**How long the link works:** until 30 days after the event's last day, so
+clients can still reach their contract and uploads right after the event.
+The event page shows the date under **Launch preview → Link expires**. An
+event with no date yet doesn't expire. After that, the link shows a page
+asking the client to contact their coordinator.
+
+**If a link was forwarded or shared by mistake** (managers only): open
+**Launch preview** on the event page, tick the confirmation and click
+**Reset portal link**. The old link stops working right away, and the new
+one goes to the opportunity's **Portal Link** field. Send it to the client
+through GHL.
+
 ### Step 6 — The client works their portal
 
 **The client** opens their link (no login) and can:

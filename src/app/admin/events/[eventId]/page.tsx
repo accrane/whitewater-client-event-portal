@@ -71,6 +71,11 @@ import {
   VENUE_TIME_ZONE,
 } from "@/lib/dates/event-dates";
 import { canAssignCoordinators } from "@/lib/admin/roles";
+import {
+  isPortalLinkExpired,
+  PORTAL_LINK_GRACE_DAYS,
+  portalLinkExpiresAt,
+} from "@/lib/client/portal-expiry";
 import { requireStaffUser } from "@/lib/admin/session";
 
 import {
@@ -83,6 +88,7 @@ import { listGhlCoordinatorUsers } from "@/lib/ghl/location-data";
 
 import {
   deleteEventAction,
+  resetPortalLinkAction,
   launchPortalAction,
   loadMealCatalogAction,
   reviewFacilitatorAction,
@@ -144,6 +150,7 @@ function getFlashMessage(params: {
   facilitator?: string;
   inquiry?: string;
   launched?: string;
+  linkReset?: string;
   coordinator?: string;
   upload?: string;
   vendor?: string;
@@ -159,6 +166,12 @@ function getFlashMessage(params: {
   }
   if (params.bookings === "booked" || params.bookings === "held") {
     return `Room booking status updated to ${params.bookings}. The room calendar reflects the change immediately.`;
+  }
+  if (params.linkReset === "1") {
+    return "Portal link reset. The old link no longer works; the new one is below and in the GHL opportunity's Portal Link field. Send it to the client through GoHighLevel.";
+  }
+  if (params.linkReset === "ghl") {
+    return "Portal link reset. The old link no longer works, but the new one could not be written to GoHighLevel. Copy it from below and send it to the client.";
   }
   if (params.launched === "1") {
     return "Portal launch prepared. The secure URL is stored below and pushed to the GHL opportunity's Portal Link field. Client notification is still separate and should be handled through GoHighLevel.";
@@ -206,6 +219,7 @@ type AdminEventDetailPageProps = {
     // "open" arrives from Coordinator Steps with the launch box unfolded.
     launch?: string;
     launched?: string;
+    linkReset?: string;
     coordinator?: string;
     rooms?: string;
     upload?: string;
@@ -831,9 +845,48 @@ export default async function AdminEventDetailPage({
                 </dd>
               </div>
             ) : null}
+            {event.status === "launched" ? (
+              <DetailRow
+                label="Link expires"
+                value={describePortalLinkExpiry(event)}
+              />
+            ) : null}
+            {event.status === "launched" && staff.role === "admin" ? (
+              <div className="grid gap-3 py-3 text-sm sm:grid-cols-3 sm:gap-4">
+                <dt className="font-semibold text-slate-500">Reset link</dt>
+                <dd className="space-y-3 sm:col-span-2">
+                  <p className="text-slate-700">
+                    Makes a new portal link and turns the old one off right
+                    away, for a link that was forwarded or shared by mistake.
+                    The new link goes to the GHL Portal Link field; send it to
+                    the client through GoHighLevel.
+                  </p>
+                  <form action={resetPortalLinkAction} className="space-y-3">
+                    <input name="eventId" type="hidden" value={event.id} />
+                    <label className="flex gap-2 text-sm text-slate-700">
+                      <input
+                        className="mt-1 h-4 w-4 rounded border-slate-300"
+                        name="resetConfirmation"
+                        required
+                        type="checkbox"
+                        value="reset-portal-link-confirmed"
+                      />
+                      <span>
+                        I understand the client&apos;s current link will stop
+                        working.
+                      </span>
+                    </label>
+                    <button className={buttonClasses("secondary")} type="submit">
+                      Reset portal link
+                    </button>
+                  </form>
+                </dd>
+              </div>
+            ) : null}
           </DetailSection>
         </div>
 
+        {staff.role === "admin" ? (
         <section className="rounded-xl border border-red-200 bg-red-50/40 min-w-0 p-5">
           <h2 className="text-lg font-semibold text-red-700">Danger zone</h2>
           <p className="mt-2 text-sm leading-6 text-slate-600">
@@ -862,6 +915,7 @@ export default async function AdminEventDetailPage({
             </button>
           </form>
         </section>
+        ) : null}
       </section>
     </AdminShell>
   );
@@ -1796,4 +1850,28 @@ function getRequestOrigin(headersList: Headers): string {
     forwardedProto || (host?.startsWith("localhost") ? "http" : "https");
 
   return host ? `${proto}://${host}` : "http://localhost:3000";
+}
+
+// "Link expires" row: the date-based cut-off from portal-expiry, or why
+// there isn't one.
+function describePortalLinkExpiry(event: {
+  expiredAt: string | null;
+  publicExpiresAt: string | null;
+  eventDate: string | null;
+  eventEndDate: string | null;
+}): string {
+  if (event.expiredAt) return "Turned off";
+  const input = {
+    expired_at: event.expiredAt,
+    public_expires_at: event.publicExpiresAt,
+    eventDate: toIsoDate(event.eventDate),
+    eventEndDate: event.eventEndDate ? toIsoDate(event.eventEndDate) : null,
+  };
+  const at = portalLinkExpiresAt(input);
+  if (isPortalLinkExpired(input)) return "Expired";
+  if (!at) return "No event date yet, so it doesn't expire";
+  // The cut-off is midnight UTC the day after the 30-day window; show the
+  // last day it still works.
+  const lastDay = new Date(new Date(at).getTime() - 86_400_000);
+  return `Works through ${lastDay.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })} (${PORTAL_LINK_GRACE_DAYS} days after the event)`;
 }

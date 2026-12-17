@@ -8,6 +8,7 @@ import { buildClientVendorInsert, type ClientVendorSubmissionInput } from "@/lib
 import { parseFacilitator, saveEventFacilitator } from "@/lib/admin/events";
 import { normalizeEventEnd } from "@/lib/dates/event-dates";
 import { normalizeMealPlan, type MealPlan } from "@/lib/meal-plan";
+import { isPortalLinkExpired } from "@/lib/client/portal-expiry";
 import {
   normalizeHiddenPortalCards,
   type PortalCardKey,
@@ -419,11 +420,17 @@ function getNumber(value: Json | undefined): number | undefined {
 }
 
 function isExpired(event: EventRow): boolean {
-  if (event.expired_at) {
-    return true;
-  }
+  const snapshot =
+    event.ghl_snapshot && typeof event.ghl_snapshot === "object" && !Array.isArray(event.ghl_snapshot)
+      ? (event.ghl_snapshot as Record<string, Json | undefined>)
+      : {};
+  const day = (value: Json | undefined) =>
+    typeof value === "string" && value.trim() ? value.trim().slice(0, 10) : null;
 
-  return event.public_expires_at
-    ? new Date(event.public_expires_at).getTime() < Date.now()
-    : false;
+  return isPortalLinkExpired({
+    expired_at: event.expired_at,
+    public_expires_at: event.public_expires_at,
+    eventDate: day(snapshot.eventDate),
+    eventEndDate: day(snapshot.eventEndDate),
+  });
 }

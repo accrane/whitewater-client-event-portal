@@ -25,10 +25,10 @@ import {
   type MealCatalogResult,
   type SaveMealPlanResult,
 } from "@/lib/admin/meal-plan";
-import { prepareAdminPortalLaunch } from "@/lib/admin/portal-launch";
+import { prepareAdminPortalLaunch, resetPortalLink } from "@/lib/admin/portal-launch";
 import { setEventReservationsStatus } from "@/lib/admin/room-calendar";
 import { canAssignCoordinators } from "@/lib/admin/roles";
-import { getUserRole } from "@/lib/admin/users";
+import { getUserRole, requireAdminUser } from "@/lib/admin/users";
 import { requireStaffUser } from "@/lib/admin/session";
 
 const launchConfirmationValue = "coordinator-approved-launch";
@@ -54,6 +54,27 @@ export async function launchPortalAction(formData: FormData) {
   revalidatePath(`/admin/events/${eventId}`);
 
   redirect(`/admin/events/${eventId}?launched=1`);
+}
+
+// Managers only: replaces the client's portal link with a new one.
+export async function resetPortalLinkAction(formData: FormData) {
+  const eventId = String(formData.get("eventId") || "").trim();
+  const confirmation = String(formData.get("resetConfirmation") || "").trim();
+
+  if (!eventId) {
+    throw new Error("Unable to reset portal link: missing event ID");
+  }
+  if (confirmation !== "reset-portal-link-confirmed") {
+    throw new Error("Unable to reset portal link: confirmation missing");
+  }
+
+  const { user } = await requireAdminUser();
+  const outcome = await resetPortalLink(eventId, user.email ?? null);
+
+  revalidatePath(`/admin/events/${eventId}`);
+  redirect(
+    `/admin/events/${eventId}?linkReset=${outcome.portalLinkWritten ? "1" : "ghl"}`,
+  );
 }
 
 // Saves the whole Event summary form. Value is admin-only: coordinators never see
@@ -255,7 +276,10 @@ export async function deleteEventAction(formData: FormData) {
     throw new Error("Unable to delete event: confirmation missing");
   }
 
-  await requireStaffUser();
+  // Managers only (the manual says so, and the delete cascades to the
+  // client's link and the GHL portal fields). Coordinators land on the
+  // dashboard.
+  await requireAdminUser();
 
   await deleteAdminEvent(eventId);
 

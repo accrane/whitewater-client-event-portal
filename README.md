@@ -1,118 +1,71 @@
-# Client Event Portal
+# Whitewater Group Events Portal
 
-A custom external client portal for booked events, integrated with GoHighLevel.
+The group sales portal for the U.S. National Whitewater Center, live at
+**groupsales.whitewater.org**.
 
-GoHighLevel remains the CRM/system of record. This app provides the client-facing portal and coordinator-facing admin workflow for event checklists, uploads, vendor submissions, portal launch, and readiness review.
+- **Staff** (`/admin`): coordinators and managers work the sales pipeline, events, room calendar, contracts and companies.
+- **Clients** (`/e/<token>`): each booked group gets a private link for its checklist, schedule, uploads, vendors and contract signing.
 
-## Current build phase
+| System | Role |
+| --- | --- |
+| GoHighLevel (GHL) | CRM and system of record: contacts, opportunities, pipeline, client email/SMS |
+| Supabase | Postgres database, auth, file storage |
+| PandaDoc | Proposals/contracts, signatures, payments |
+| Mailgun | The portal's own emails (password reset, coordinator notices) |
+| Salesforce | Read-only archive of past bookings, imported once |
+| Vercel | Hosting; every push to `main` deploys production |
 
-This repository is in the local app shell phase.
+## Getting started
 
-Implemented so far:
-
-- Next.js App Router
-- TypeScript
-- Tailwind CSS
-- Placeholder home page
-- Supabase-backed admin login route: `/admin/login`
-- Protected admin dashboard placeholder route: `/admin`
-- Placeholder client portal route: `/e/demo-token`
-
-Not connected yet:
-
-- GoHighLevel
-- File uploads
-
-Local foundation completed:
-
-- Database migration draft
-- Temporary seed checklist template
-- Supabase client/server helper structure
-
-## Local development
-
-Install dependencies:
+Requirements: Node 22 (see `.nvmrc`), npm.
 
 ```bash
 npm install
+cp .env.example .env.local   # then fill in values (ask Austin)
+npm run dev                  # http://localhost:3000
 ```
 
-Run the development server:
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Local dev server |
+| `npm run check` | Type check + lint + tests. Run before every push (the pre-push hook and CI run it too) |
+| `npm test` | Tests only (`node --test`, about 1 s, no database needed) |
+| `npm run typecheck` | `next typegen` + `tsc --noEmit` |
+| `npm run build` | Production build |
+
+One-time setup per clone, to turn on the pre-push check:
 
 ```bash
-npm run dev
+git config core.hooksPath .githooks
 ```
 
-Open:
+## Deploying
 
-```text
-http://localhost:3000
-```
-
-Useful routes:
-
-```text
-/                 App overview shell
-/admin            Admin dashboard placeholder
-/e/demo-token     Client portal placeholder
-```
-
-## Verification
-
-Run linting:
+- **Production:** a push to `main` deploys to Vercel. Production env vars live in Vercel.
+- **Database changes** are SQL files in `supabase/migrations/`. Apply them to the hosted database *before* pushing code that needs them:
 
 ```bash
-npm run lint
+npx supabase db push --db-url "postgresql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres"
 ```
 
-Run a production build:
+- After a migration, update `src/types/database.ts` to match.
 
-```bash
-npm run build
-```
+## Where things are
 
-## Environment variables
+| Path | What |
+| --- | --- |
+| `src/app/admin/**` | Staff screens (pages + server actions) |
+| `src/app/e/[token]/**` | Client portal |
+| `src/app/api/**` | Route handlers: staff APIs, GHL and PandaDoc webhooks, client contract signing |
+| `src/lib/**` | Data access and business rules (GHL, PandaDoc, Supabase, email, dates) |
+| `src/proxy.ts` | Next 16 "middleware": session refresh and `/admin` routing |
+| `supabase/migrations/` | Database schema, in order |
+| `tests/` | `node:test` suites that import `.ts` directly |
+| `docs/manual.md` | User guide for coordinators, rendered at `/admin/manual` |
+| `docs/developer-notes.md` | Engineering record: architecture, sync rules, GHL/PandaDoc setup, changelog |
+| `docs/ghl-custom-fields.md` | Every GHL custom field the app reads or writes |
+| `docs/audit-*.md` | Periodic performance/security/standards audits |
 
-Copy `.env.example` to `.env.local` when real services are ready:
-
-```bash
-cp .env.example .env.local
-```
-
-Do not commit real secrets.
-
-## Planned architecture
-
-Primary stack:
-
-```text
-Next.js + TypeScript
-Tailwind CSS
-Supabase Postgres/Auth/Storage
-GoHighLevel API/webhooks
-Vercel staging/production
-```
-
-Key principle:
-
-```text
-GHL owns official event/client/business fields.
-Portal owns client-facing checklist, uploads, vendors, page views, and readiness UI.
-```
-
-## Related planning notes
-
-Obsidian planning docs:
-
-```text
-Client Event Portal - Planning Handoff.md
-Client Event Portal - MVP Architecture.md
-Client Event Portal - GHL Setup Checklist.md
-Client Event Portal - Implementation Plan.md
-```
-
-Repo handoff docs:
-
-```text
-docs/client-event-portal-preview-handoff.md
-```
+Start with `docs/developer-notes.md`; it explains how the systems fit together and why.

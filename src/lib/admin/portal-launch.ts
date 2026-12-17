@@ -103,6 +103,74 @@ export async function prepareAdminPortalLaunch(
   return launch;
 }
 
+// A manager's "Reset portal link": a new token replaces the old one, so the
+// old link (forwarded, leaked, or just stale) stops working at once. The new
+// link goes to the GHL Portal Link field like a launch does; GHL workflows
+// that send the link pick it up from there. Clears a manual expiry too.
+export async function resetPortalLink(
+  eventId: string,
+  byEmail: string | null,
+): Promise<{ portalLinkWritten: boolean }> {
+  const supabase = createServiceRoleSupabaseClient();
+  const { data: event, error: eventError } = await supabase
+    .from("events")
+    .select("*")
+    .eq("id", eventId)
+    .maybeSingle();
+
+  if (eventError) {
+    throw new Error(`Unable to load event for link reset: ${eventError.message}`);
+  }
+  if (!event) {
+    throw new Error("Unable to reset portal link: event not found");
+  }
+  if ((event as EventRow).status !== "launched") {
+    throw new Error("Unable to reset portal link: the portal has not been launched");
+  }
+
+  const launch = await preparePortalLaunchFields({ eventId });
+  const { error: updateError } = await supabase
+    .from("events")
+    .update({
+      client_portal_token_hash: launch.tokenHash,
+      client_portal_url: launch.portalUrl,
+      expired_at: null,
+    } as never)
+    .eq("id", eventId);
+
+  if (updateError) {
+    throw new Error(`Unable to reset portal link: ${updateError.message}`);
+  }
+
+  const writeBack = await writePortalLinkToOpportunity(
+    event as EventRow,
+    buildPortalUrl(appConfig.portalBaseUrl, launch.token),
+  );
+
+  const { error: logError } = await supabase.from("integration_logs").insert({
+    direction: "PORTAL_TO_GHL",
+    event_type: "portal_link_reset",
+    ghl_location_id: (event as EventRow).ghl_location_id,
+    ghl_event_record_id: (event as EventRow).ghl_event_record_id,
+    portal_event_id: eventId,
+    status: writeBack.ok ? "success" : "warning",
+    message: writeBack.ok
+      ? "Portal link reset; the old link no longer works and the new one was written to the GHL opportunity."
+      : "Portal link reset; the old link no longer works, but the new one was not written to the GHL opportunity.",
+    details: {
+      reset_by: byEmail,
+      ghl_writeback_status: writeBack.ok
+        ? "portal_link_written"
+        : `portal_link_write_failed: ${writeBack.error}`,
+    },
+  } as never);
+  if (logError) {
+    console.error("Failed writing portal link reset log", logError.message);
+  }
+
+  return { portalLinkWritten: writeBack.ok };
+}
+
 function assertLaunchableEvent(event: EventRow) {
   if (event.status !== "draft") {
     throw new Error(

@@ -1,4 +1,3 @@
-import Link from "next/link";
 
 import { ClientHero } from "@/components/client/client-hero";
 import { ClientPortalNav } from "@/components/client/client-portal-nav";
@@ -25,7 +24,7 @@ export default async function ClientSchedulePage({
   const event = await getClientPortalEventByToken(token);
 
   if (!event) {
-    return <InvalidOrUnavailableSchedule token={token} />;
+    return <InvalidOrUnavailableSchedule />;
   }
 
   const [schedule, rawItems] = await Promise.all([
@@ -81,31 +80,16 @@ export default async function ClientSchedulePage({
   );
 }
 
-function InvalidOrUnavailableSchedule({ token }: { token: string }) {
+// Same message as the main portal page for a bad, expired or reset link.
+function InvalidOrUnavailableSchedule() {
   return (
     <main className="min-h-screen px-5 py-6 sm:px-8">
       <section className="mx-auto max-w-3xl overflow-hidden rounded-xl border border-slate-200 bg-white">
         <ClientHero
-          description="Schedule access remains locked until the coordinator launches the client portal."
+          description="It may have expired after your event, or been replaced with a new link. Please contact your event coordinator at the U.S. National Whitewater Center and they'll send you a current link."
           eyebrow="Event Schedule"
-          title="This schedule link is not active yet."
+          title="This event link isn't working."
         />
-
-        <div className="space-y-5 p-6 sm:p-8">
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-            <p className="text-sm font-medium text-slate-500">Schedule token</p>
-            <p className="mt-1 break-all font-mono text-sm text-slate-800">
-              {token}
-            </p>
-          </div>
-
-          <Link
-            className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 transition hover:border-slate-400 hover:bg-slate-50"
-            href="/"
-          >
-            Back to home
-          </Link>
-        </div>
       </section>
     </main>
   );

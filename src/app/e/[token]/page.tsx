@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import { ChecklistFaq } from "@/components/checklist/checklist-faq";
 import { ClientHero } from "@/components/client/client-hero";
 import { ClientPortalNav } from "@/components/client/client-portal-nav";
@@ -21,7 +19,7 @@ import {
   uploadFileAction,
 } from "./actions";
 
-type ClientPortalPlaceholderPageProps = {
+type ClientPortalPageProps = {
   params: Promise<{
     token: string;
   }>;
@@ -33,16 +31,16 @@ type ClientPortalPlaceholderPageProps = {
   }>;
 };
 
-export default async function ClientPortalPlaceholderPage({
+export default async function ClientPortalPage({
   params,
   searchParams,
-}: ClientPortalPlaceholderPageProps) {
+}: ClientPortalPageProps) {
   const { token } = await params;
   const { checklist, facilitator, upload, vendor } = await searchParams;
   const event = await getClientPortalEventByToken(token);
 
   if (!event) {
-    return <InvalidOrUnavailablePortal token={token} />;
+    return <InvalidOrUnavailablePortal />;
   }
 
   // Cards the coordinator switched off on the admin event page ("Client Card").
@@ -509,50 +507,18 @@ function ClientChecklistAccordion({
   );
 }
 
-function InvalidOrUnavailablePortal({ token }: { token: string }) {
+// Shown for a link that doesn't match a launched event, has expired (30
+// days after the event), or was replaced by a manager's reset. Says the
+// same thing in every case, so it reveals nothing about the link.
+function InvalidOrUnavailablePortal() {
   return (
     <main className="min-h-screen px-5 py-6 sm:px-8">
       <section className="mx-auto max-w-3xl overflow-hidden rounded-xl border border-slate-200 bg-white">
         <ClientHero
-          description="Portal access remains locked until a coordinator launches the client portal and the secure token is connected to a launched event."
-          eyebrow="Client Portal Preview"
-          title="This portal link is not active yet."
+          description="It may have expired after your event, or been replaced with a new link. Please contact your event coordinator at the U.S. National Whitewater Center and they'll send you a current link."
+          eyebrow="Group Events"
+          title="This event link isn't working."
         />
-
-        <div className="space-y-5 p-6 sm:p-8">
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-            <p className="text-sm font-medium text-slate-500">Demo token</p>
-            <p className="mt-1 break-all font-mono text-sm text-slate-800">
-              {token}
-            </p>
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <ClientSectionCard
-              description="Event date, arrival time, and room/location from GHL will appear after launch."
-              title="Arrival details"
-            />
-            <ClientSectionCard
-              description="Required and optional items with completion status will appear after coordinator setup."
-              title="Checklist"
-            />
-            <ClientSectionCard
-              description="Proposal, contract, invoice, and payment links will appear here when available."
-              title="Documents and payment"
-            />
-            <ClientSectionCard
-              description="Vendor submissions and uploads are planned for the client portal workflow."
-              title="Vendors and uploads"
-            />
-          </div>
-
-          <Link
-            className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 transition hover:border-slate-400 hover:bg-slate-50"
-            href="/"
-          >
-            Back to home
-          </Link>
-        </div>
       </section>
     </main>
   );
