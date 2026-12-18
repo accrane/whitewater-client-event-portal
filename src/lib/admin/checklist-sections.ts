@@ -1,3 +1,5 @@
+import "server-only";
+
 import { sanitizeRichHtml } from "@/lib/html/sanitize";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import type {

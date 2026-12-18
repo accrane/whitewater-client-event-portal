@@ -1,3 +1,5 @@
+import "server-only";
+
 import { after } from "next/server";
 
 import { notifyCoordinatorAssigned } from "@/lib/email/notify-coordinator-assigned";

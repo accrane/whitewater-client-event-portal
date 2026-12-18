@@ -1,3 +1,5 @@
+import "server-only";
+
 import { isFoodCatalogCategory } from "@/lib/contracts/shared";
 import {
   normalizeMealPlan,

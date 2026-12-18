@@ -1,3 +1,5 @@
+import "server-only";
+
 import { appConfig } from "@/lib/env";
 import {
   writePortalLinkToOpportunity,

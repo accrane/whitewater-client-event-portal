@@ -1,3 +1,5 @@
+import "server-only";
+
 import { hasUnseenReply } from "@/lib/ghl/reply-flags";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 

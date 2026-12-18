@@ -1,3 +1,5 @@
+import "server-only";
+
 import { appConfig } from "@/lib/env";
 import { getGhlApiHeaders, ghlFetch } from "@/lib/ghl/client";
 import { htmlToText } from "@/lib/ghl/html-text";

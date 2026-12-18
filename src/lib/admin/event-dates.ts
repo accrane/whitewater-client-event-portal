@@ -1,3 +1,5 @@
+import "server-only";
+
 import { mergeEventSnapshot, parseGhlSnapshot } from "@/lib/admin/events";
 import {
   addEventReservation,

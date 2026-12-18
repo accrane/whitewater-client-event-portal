@@ -1,3 +1,5 @@
+import "server-only";
+
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
 import type { CreateDraftEventPayload } from "@/lib/ghl/types";

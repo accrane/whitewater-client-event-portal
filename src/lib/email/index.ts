@@ -1,3 +1,5 @@
+import "server-only";
+
 import { getEnv, getOptionalEnv } from "@/lib/env";
 import { vendorFetch } from "@/lib/http/vendor-fetch";
 

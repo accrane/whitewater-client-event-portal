@@ -1,3 +1,5 @@
+import "server-only";
+
 import { writeEventLinkToContact } from "@/lib/ghl/event-link";
 import { storeInquiryCompany } from "@/lib/ghl/event-sync";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";

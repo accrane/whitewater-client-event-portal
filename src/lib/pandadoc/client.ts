@@ -1,3 +1,5 @@
+import "server-only";
+
 import { appConfig } from "@/lib/env";
 import { vendorFetch } from "@/lib/http/vendor-fetch";
 import { pandaDocSignatureMatches } from "@/lib/pandadoc/webhook";

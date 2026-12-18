@@ -1,3 +1,5 @@
+import "server-only";
+
 import { setEventReservationsStatus } from "@/lib/admin/room-calendar";
 import {
   getAdminEventById,
