@@ -11,4 +11,5 @@ Sentry.init({
   tracesSampleRate: sentryTracesSampleRate(),
   beforeSend: (event) => scrubSentryEvent(event),
   beforeSendSpan: (span) => scrubSentryEvent(span),
+  beforeSendLog: (log) => scrubSentryEvent(log),
 });

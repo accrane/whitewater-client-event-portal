@@ -13,6 +13,7 @@ Sentry.init({
   tunnel: true,
   beforeSend: (event) => scrubSentryEvent(event),
   beforeSendSpan: (span) => scrubSentryEvent(span),
+  beforeSendLog: (log) => scrubSentryEvent(log),
   beforeBreadcrumb: (crumb) => scrubSentryEvent({ breadcrumbs: [crumb] }).breadcrumbs![0],
 });
 
