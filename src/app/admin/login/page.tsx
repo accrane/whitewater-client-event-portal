@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { AdminThemeScope } from "@/components/admin/admin-theme";
+import { TOO_MANY_ATTEMPTS_MESSAGE } from "@/lib/security/rate-limit-rules";
 
 import { forgotPasswordAction, loginAction } from "./actions";
 
@@ -17,6 +18,7 @@ const errorMessages: Record<string, string> = {
   "missing-fields": "Enter both an email and password.",
   "invalid-login": "That email/password combination did not work.",
   "missing-email": "Enter the email on your account.",
+  "too-many-attempts": TOO_MANY_ATTEMPTS_MESSAGE,
   "no-access":
     "That account doesn't have access to the portal yet. Ask a manager to give it a role.",
 };

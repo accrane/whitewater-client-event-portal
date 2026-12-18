@@ -609,6 +609,22 @@ export type Database = {
         >;
         Relationships: [];
       };
+      rate_limit_counters: {
+        Row: {
+          bucket: string;
+          window_start: string;
+          hits: number;
+        };
+        Insert: {
+          bucket: string;
+          window_start?: string;
+          hits?: number;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["rate_limit_counters"]["Insert"]
+        >;
+        Relationships: [];
+      };
       ghl_contact_replies: {
         Row: {
           ghl_contact_id: string;
@@ -1154,6 +1170,18 @@ export type Database = {
       sf_booked_business_report: {
         Args: { range_start?: string | null; range_end?: string | null };
         Returns: Json;
+      };
+      rate_limit_hit: {
+        Args: {
+          p_buckets: string[];
+          p_window_seconds: number;
+          p_increment?: boolean;
+        };
+        Returns: { bucket: string; hits: number; window_start: string }[];
+      };
+      rate_limit_clear: {
+        Args: { p_buckets: string[] };
+        Returns: undefined;
       };
     };
     Enums: {

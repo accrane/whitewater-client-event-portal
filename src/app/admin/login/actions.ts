@@ -1,10 +1,20 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { getUserRole } from "@/lib/admin/roles";
 import { sendPasswordResetEmail } from "@/lib/admin/users";
+import { getPortalOrigin } from "@/lib/http/request-origin";
+import {
+  clearRateLimitForEmail,
+  isRateLimited,
+  rateLimitSubject,
+  recordRateLimitedAttempt,
+} from "@/lib/security/rate-limit";
+import {
+  LOGIN_POLICY,
+  PASSWORD_RESET_POLICY,
+} from "@/lib/security/rate-limit-rules";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export async function loginAction(formData: FormData) {
@@ -16,6 +26,14 @@ export async function loginAction(formData: FormData) {
     redirect("/admin/login?error=missing-fields");
   }
 
+  // Sign-in runs here, so Supabase only sees Vercel's address: the app
+  // throttles wrong passwords itself (rate-limit-rules.ts LOGIN_POLICY).
+  // Checked before the password, so a blocked caller learns nothing more.
+  const subject = await rateLimitSubject(email);
+  if (await isRateLimited(LOGIN_POLICY, subject)) {
+    redirect("/admin/login?error=too-many-attempts");
+  }
+
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase.auth.signInWithPassword({
     email,
@@ -23,8 +41,11 @@ export async function loginAction(formData: FormData) {
   });
 
   if (error) {
+    await recordRateLimitedAttempt(LOGIN_POLICY, subject);
     redirect("/admin/login?error=invalid-login");
   }
+
+  await clearRateLimitForEmail(LOGIN_POLICY, email);
 
   // A valid password isn't enough: the account needs a portal role.
   if (!getUserRole(data.user)) {
@@ -42,8 +63,16 @@ export async function forgotPasswordAction(formData: FormData) {
     redirect("/admin/login?view=forgot&error=missing-email");
   }
 
+  // Every request counts, account or not, so the throttle can't be used to
+  // find out which emails exist.
+  const subject = await rateLimitSubject(email);
+  if (await recordRateLimitedAttempt(PASSWORD_RESET_POLICY, subject)) {
+    redirect("/admin/login?view=forgot&error=too-many-attempts");
+  }
+
   try {
-    await sendPasswordResetEmail(email, await getRequestOrigin());
+    // The link's domain comes from configuration, never the request's Host.
+    await sendPasswordResetEmail(email, getPortalOrigin());
   } catch (error) {
     console.error(
       "Failed sending password reset email",
@@ -53,14 +82,4 @@ export async function forgotPasswordAction(formData: FormData) {
   }
 
   redirect("/admin/login?view=forgot&sent=1");
-}
-
-async function getRequestOrigin(): Promise<string> {
-  const headersList = await headers();
-  const forwardedHost = headersList.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host = forwardedHost || headersList.get("host")?.split(",")[0]?.trim();
-  const forwardedProto = headersList.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  const proto = forwardedProto || (host?.startsWith("localhost") ? "http" : "https");
-
-  return host ? `${proto}://${host}` : "http://localhost:3000";
 }
