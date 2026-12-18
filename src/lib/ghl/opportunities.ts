@@ -10,6 +10,7 @@ import {
   INQUIRY_FIELD_IDS,
   type OpportunityInquiry,
 } from "@/lib/ghl/inquiry-fields";
+import { cachedGhlLookup, GhlLookupError } from "@/lib/ghl/lookup-cache";
 
 // Read-only lookups for the admin Opportunities views. Same degrade rules as
 // location-data: any GHL problem returns an empty result so pages keep
@@ -75,51 +76,60 @@ export async function describePipelineProblem(): Promise<string> {
 
 // The pipeline the portal works from (GHL_PIPELINE_ID), with its stages in
 // board order. Falls back to the location's first pipeline when the id is
-// unset so the view still renders something useful.
-export async function fetchConfiguredPipeline(): Promise<GhlPipeline | null> {
+// unset so the view still renders something useful. Cached for a few minutes
+// (lookup-cache.ts): a renamed or added stage shows within five minutes.
+export const fetchConfiguredPipeline: () => Promise<GhlPipeline | null> =
+  cachedGhlLookup<GhlPipeline | null>({
+    key: [
+      "configured-pipeline",
+      appConfig.ghl.locationId ?? "",
+      appConfig.ghl.pipelineId ?? "",
+    ],
+    label: "GHL pipelines lookup",
+    fallback: () => null,
+    load: loadConfiguredPipeline,
+  });
+
+async function loadConfiguredPipeline(): Promise<GhlPipeline | null> {
   const { accessToken, apiBaseUrl, locationId, pipelineId } = appConfig.ghl;
   if (!accessToken || !locationId) return null;
 
-  try {
-    const response = await ghlFetch(
-      `${apiBaseUrl}/opportunities/pipelines?locationId=${encodeURIComponent(locationId)}`,
-      { headers: getGhlApiHeaders(accessToken) },
-    );
-    if (!response.ok) {
-      console.error("GHL pipelines lookup failed", response.status);
-      return null;
-    }
-
-    const data = (await response.json()) as {
-      pipelines?: {
-        id?: string;
-        name?: string;
-        stages?: { id?: string; name?: string; position?: number }[];
-      }[];
-    };
-
-    const pipelines = (data.pipelines ?? []).filter((pipeline) => pipeline.id);
-    const pipeline = pipelineId
-      ? pipelines.find((candidate) => candidate.id === pipelineId)
-      : pipelines[0];
-    if (!pipeline?.id) return null;
-
-    return {
-      id: pipeline.id,
-      name: pipeline.name || "Pipeline",
-      stages: (pipeline.stages ?? [])
-        .filter((stage) => stage.id)
-        .map((stage, index) => ({
-          id: stage.id as string,
-          name: stage.name || `Stage ${index + 1}`,
-          position: typeof stage.position === "number" ? stage.position : index,
-        }))
-        .sort((a, b) => a.position - b.position),
-    };
-  } catch (error) {
-    console.error("GHL pipelines lookup failed", error);
-    return null;
+  const response = await ghlFetch(
+    `${apiBaseUrl}/opportunities/pipelines?locationId=${encodeURIComponent(locationId)}`,
+    { headers: getGhlApiHeaders(accessToken) },
+  );
+  if (!response.ok) {
+    throw new GhlLookupError(`GHL responded ${response.status}`);
   }
+
+  const data = (await response.json()) as {
+    pipelines?: {
+      id?: string;
+      name?: string;
+      stages?: { id?: string; name?: string; position?: number }[];
+    }[];
+  };
+
+  const pipelines = (data.pipelines ?? []).filter((pipeline) => pipeline.id);
+  const pipeline = pipelineId
+    ? pipelines.find((candidate) => candidate.id === pipelineId)
+    : pipelines[0];
+  // Not cached as "missing": a misconfigured id should show up as soon as
+  // it is fixed, and describePipelineProblem explains it meanwhile.
+  if (!pipeline?.id) throw new GhlLookupError("configured pipeline not found");
+
+  return {
+    id: pipeline.id,
+    name: pipeline.name || "Pipeline",
+    stages: (pipeline.stages ?? [])
+      .filter((stage) => stage.id)
+      .map((stage, index) => ({
+        id: stage.id as string,
+        name: stage.name || `Stage ${index + 1}`,
+        position: typeof stage.position === "number" ? stage.position : index,
+      }))
+      .sort((a, b) => a.position - b.position),
+  };
 }
 
 export type GhlOpportunityContact = {
@@ -180,6 +190,24 @@ export type GhlOpportunityStatus = "open" | "won" | "lost" | "abandoned";
 export async function searchPipelineOpportunities(
   status: GhlOpportunityStatus,
 ): Promise<GhlPipelineOpportunity[]> {
+  return (await searchPipelineOpportunityPages(status)).opportunities;
+}
+
+export type PipelineOpportunitySearch = {
+  opportunities: GhlPipelineOpportunity[];
+  // GHL had more pages than `maxPages` allowed: the list is incomplete.
+  truncated: boolean;
+  // A page failed (error status or unreachable): the list is incomplete.
+  failed: boolean;
+};
+
+const SEARCH_PAGE_SIZE = 100;
+
+// The same sweep, saying whether it got everything. `maxPages` pages of 100.
+export async function searchPipelineOpportunityPages(
+  status: GhlOpportunityStatus,
+  { maxPages = 10 }: { maxPages?: number } = {},
+): Promise<PipelineOpportunitySearch> {
   const {
     accessToken,
     apiBaseUrl,
@@ -187,11 +215,13 @@ export async function searchPipelineOpportunities(
     pipelineId,
     dateOfInterestFieldId,
   } = appConfig.ghl;
-  if (!accessToken || !locationId) return [];
+  if (!accessToken || !locationId) {
+    return { opportunities: [], truncated: false, failed: false };
+  }
 
   const params = new URLSearchParams({
     location_id: locationId,
-    limit: "100",
+    limit: String(SEARCH_PAGE_SIZE),
     status,
   });
   if (pipelineId) params.set("pipeline_id", pipelineId);
@@ -199,14 +229,16 @@ export async function searchPipelineOpportunities(
   let url: string | null =
     `${apiBaseUrl}/opportunities/search?${params.toString()}`;
   const results: GhlPipelineOpportunity[] = [];
+  let failed = false;
 
   try {
-    for (let page = 0; url && page < 10; page++) {
+    for (let page = 0; url && page < maxPages; page++) {
       const response: Response = await ghlFetch(url, {
         headers: getGhlApiHeaders(accessToken),
       });
       if (!response.ok) {
         console.error("GHL opportunity search failed", response.status);
+        failed = true;
         break;
       }
 
@@ -277,7 +309,65 @@ export async function searchPipelineOpportunities(
     }
   } catch (error) {
     console.error("GHL opportunity search failed", error);
+    failed = true;
   }
 
-  return results;
+  return {
+    opportunities: results,
+    truncated: !failed && Boolean(url),
+    failed,
+  };
 }
+
+// A won opportunity as the Won tab lists it: just what the table shows, so
+// the cached list stays small.
+export type WonOpportunityRow = {
+  id: string;
+  name: string | null;
+  assignedTo: string | null;
+  monetaryValue: number | null;
+  eventDate: string | null;
+  contact: GhlOpportunityContact | null;
+};
+
+export type WonOpportunityList = {
+  rows: WonOpportunityRow[];
+  truncated: boolean;
+  // When this list was read from GHL (ISO), for the "as of" note.
+  loadedAt: string;
+};
+
+// Up to 3,000 won opportunities (30 pages). Won deals change rarely, so the
+// list is cached for five minutes; a deal marked won in GHL shows up on the
+// Won tab within that time.
+export const WON_LIST_MAX_PAGES = 30;
+
+export const listWonOpportunities: () => Promise<WonOpportunityList | null> =
+  cachedGhlLookup<WonOpportunityList | null>({
+    key: [
+      "won-opportunities",
+      appConfig.ghl.locationId ?? "",
+      appConfig.ghl.pipelineId ?? "",
+    ],
+    label: "GHL won opportunities lookup",
+    fallback: () => null,
+    load: async () => {
+      const search = await searchPipelineOpportunityPages("won", {
+        maxPages: WON_LIST_MAX_PAGES,
+      });
+      // A partial list isn't cached: the next view tries again.
+      if (search.failed) throw new GhlLookupError("won search incomplete");
+      return {
+        rows: search.opportunities.map((opportunity) => ({
+          id: opportunity.id,
+          name: opportunity.name,
+          assignedTo: opportunity.assignedTo,
+          monetaryValue: opportunity.monetaryValue,
+          eventDate: opportunity.eventDate,
+          contact: opportunity.contact,
+        })),
+        truncated: search.truncated,
+        loadedAt: new Date().toISOString(),
+      };
+    },
+  });
