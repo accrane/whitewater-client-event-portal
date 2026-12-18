@@ -9,7 +9,8 @@ import type { EventChecklistSection } from "@/lib/checklist";
 import { formatEventDates, VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 import { getClientPortalEventByToken } from "@/lib/client/portal";
 import { formatMealTime, sortMealsByTime } from "@/lib/meal-plan";
-import { buildMergeTagContext, resolveMergeTags } from "@/lib/merge-tags";
+import { buildMergeTagContext } from "@/lib/merge-tags";
+import { renderMergeTagHtml } from "@/lib/merge-tags/render";
 import { PORTAL_CARDS, type PortalCardKey } from "@/lib/portal-cards";
 
 import {
@@ -29,6 +30,15 @@ type ClientPortalPageProps = {
     upload?: string;
     vendor?: string;
   }>;
+};
+
+// Shown when the upload action turns a file away (uploads.ts).
+const UPLOAD_REJECTED_MESSAGES: Record<string, string> = {
+  "rejected-type":
+    "That file wasn't uploaded. Upload a PDF, JPG, PNG, HEIC, or HEIF file.",
+  "rejected-size": "That file wasn't uploaded. Files must be 25 MB or smaller.",
+  "rejected-limit":
+    "That file wasn't uploaded: this event has reached its upload limit. Contact your coordinator to send more files.",
 };
 
 export default async function ClientPortalPage({
@@ -58,7 +68,7 @@ export default async function ClientPortalPage({
   const checklistSections = (await getEventChecklistSections(event.id)).map(
     (section) => ({
       ...section,
-      content_html: resolveMergeTags(section.content_html, mergeContext),
+      content_html: renderMergeTagHtml(section.content_html, mergeContext),
     }),
   );
 
@@ -114,6 +124,12 @@ export default async function ClientPortalPage({
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
             File received. Your coordinator will review it before using it in
             final event materials.
+          </div>
+        ) : null}
+
+        {upload && Object.hasOwn(UPLOAD_REJECTED_MESSAGES, upload) ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            {UPLOAD_REJECTED_MESSAGES[upload]}
           </div>
         ) : null}
 

@@ -1,8 +1,10 @@
 import {
+  assertClientUploadAllowance,
   buildClientUploadInsert,
   buildClientUploadStoragePath,
   CLIENT_UPLOAD_BUCKET,
   validateClientUploadFile,
+  verifyClientUploadContent,
 } from "@/lib/client/uploads";
 import { buildClientVendorInsert, type ClientVendorSubmissionInput } from "@/lib/client/vendor-submissions";
 import { parseFacilitator, saveEventFacilitator } from "@/lib/admin/events";
@@ -244,6 +246,26 @@ export async function uploadClientFileForToken({
   }
 
   const validatedFile = validateClientUploadFile(file);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const contentType = verifyClientUploadContent(validatedFile, bytes);
+  const supabase = createServiceRoleSupabaseClient();
+
+  // Per-event allowance (uploads.ts): counts this event's client uploads.
+  const { data: existing, error: existingError } = await supabase
+    .from("uploads")
+    .select("file_size_bytes")
+    .eq("event_id", event.id)
+    .eq("uploaded_by", "client");
+
+  if (existingError) {
+    throw new Error(`Unable to upload file: ${existingError.message}`);
+  }
+
+  assertClientUploadAllowance(
+    (existing ?? []).map((row) => Number(row.file_size_bytes) || 0),
+    validatedFile.fileSizeBytes,
+  );
+
   const uploadId = randomUUID();
   const storagePath = buildClientUploadStoragePath({
     eventId: event.id,
@@ -253,16 +275,15 @@ export async function uploadClientFileForToken({
   const insert = buildClientUploadInsert({
     eventId: event.id,
     fileName: validatedFile.fileName,
-    fileMimeType: validatedFile.fileMimeType,
+    fileMimeType: contentType,
     fileSizeBytes: validatedFile.fileSizeBytes,
     storageBucket: CLIENT_UPLOAD_BUCKET,
     storagePath,
   });
-  const supabase = createServiceRoleSupabaseClient();
   const { error: uploadError } = await supabase.storage
     .from(CLIENT_UPLOAD_BUCKET)
-    .upload(storagePath, new Uint8Array(await file.arrayBuffer()), {
-      contentType: validatedFile.fileMimeType,
+    .upload(storagePath, bytes, {
+      contentType,
       upsert: false,
     });
 
