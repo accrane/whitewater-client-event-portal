@@ -2,9 +2,37 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { getUserRole } from "@/lib/admin/roles";
+import {
+  getPortalOrigin,
+  isAllowedRequestOrigin,
+  isServerToServerApiPath,
+} from "@/lib/http/request-origin";
 import type { Database } from "@/types/database";
 
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // /api: staff and client-portal routes answer only to pages on the
+  // portal's own origin, so another site (even another *.whitewater.org one)
+  // can't make a signed-in browser send a text or book a room. Each route
+  // still checks the caller itself; webhooks from GHL/PandaDoc servers are
+  // left alone. No Supabase call here: /api routes read the session themselves.
+  if (pathname === "/api" || pathname.startsWith("/api/")) {
+    if (
+      !isServerToServerApiPath(pathname) &&
+      !isAllowedRequestOrigin(request.headers.get("origin"), [
+        getPortalOrigin(),
+        request.nextUrl.origin,
+      ])
+    ) {
+      return NextResponse.json(
+        { error: "Cross-origin request blocked" },
+        { status: 403 },
+      );
+    }
+    return NextResponse.next();
+  }
+
   let response = NextResponse.next({
     request,
   });
@@ -39,7 +67,6 @@ export async function proxy(request: NextRequest) {
   // Staff = signed in with a portal role. Pages and actions check this too
   // (lib/admin/session.ts); the proxy just routes people to the right screen.
   const isStaff = user ? getUserRole(user) !== null : false;
-  const { pathname } = request.nextUrl;
   const isLoginPage = pathname === "/admin/login";
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
 
@@ -70,5 +97,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: ["/admin/:path*", "/api/:path*"],
 };

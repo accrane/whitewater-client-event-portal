@@ -1,6 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -13,6 +12,7 @@ import {
   setPortalUserRole,
   type PortalRole,
 } from "@/lib/admin/users";
+import { getPortalOrigin } from "@/lib/http/request-origin";
 
 const USERS_PATH = "/admin/system/users";
 const MIN_PASSWORD_LENGTH = 8;
@@ -141,20 +141,10 @@ export async function sendResetEmailAction(formData: FormData) {
   }
 
   try {
-    await sendPasswordResetEmail(email, await getRequestOrigin());
+    await sendPasswordResetEmail(email, getPortalOrigin());
   } catch (error) {
     fail(error instanceof Error ? error.message : "Unable to send reset email.");
   }
 
   done(`Password reset email sent to ${email}.`);
-}
-
-async function getRequestOrigin(): Promise<string> {
-  const headersList = await headers();
-  const forwardedHost = headersList.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host = forwardedHost || headersList.get("host")?.split(",")[0]?.trim();
-  const forwardedProto = headersList.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  const proto = forwardedProto || (host?.startsWith("localhost") ? "http" : "https");
-
-  return host ? `${proto}://${host}` : "http://localhost:3000";
 }

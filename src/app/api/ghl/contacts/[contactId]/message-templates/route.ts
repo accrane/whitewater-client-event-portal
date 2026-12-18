@@ -14,6 +14,7 @@ import {
   renderSnippetMergeTags,
   type SnippetMergeContext,
 } from "@/lib/ghl/snippet-merge-tags";
+import { sanitizeEmailHtml } from "@/lib/html/sanitize";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 
 // Feeds the conversations drawer's compose box: the "Insert snippet" menu
@@ -125,7 +126,10 @@ export async function GET(
                 : null,
               body: renderSnippetMergeTags(snippet.body, mergeContext),
               html: snippet.html
-                ? renderSnippetMergeTags(snippet.html, mergeContext, { html: true })
+                ? // Clean again: the filled-in values weren't sanitized.
+                  sanitizeEmailHtml(
+                    renderSnippetMergeTags(snippet.html, mergeContext, { html: true }),
+                  ) || null
                 : null,
             })),
           }

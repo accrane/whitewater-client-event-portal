@@ -1,4 +1,5 @@
 import { formatEventDates } from "@/lib/dates/event-dates";
+import { isInsideTag, isUnsafeUrlValue } from "@/lib/merge-tags/attribute-guard";
 
 // Merge tags let coordinators write templates like "Your event has
 // {{event.num_attendees}} attendees" and have each event's GHL-synced data
@@ -216,13 +217,16 @@ export function buildMergeTagContext(event: MergeTagContext): MergeTagContext {
 
 // Replaces {{tag}} occurrences in editor-produced HTML with the event's
 // values. Unknown tags are left as-is so typos stay visible to the coordinator.
+// A tag inside a tag's markup (href="{{proposal.link}}") resolves to the bare
+// value, never a script link (attribute-guard.ts). Server pages also run the
+// result through the sanitizer again (render.ts).
 export function resolveMergeTags(
   html: string,
   context: MergeTagContext,
 ): string {
   if (!html.includes("{{")) return html;
 
-  return html.replace(TAG_PATTERN, (match, token: string) => {
+  return html.replace(TAG_PATTERN, (match, token: string, offset: number) => {
     const tag = TAGS_BY_TOKEN.get(token);
     if (!tag) return match;
 
@@ -232,13 +236,22 @@ export function resolveMergeTags(
       return MISSING_TAG_PLACEHOLDER;
     }
 
-    if (tag.linkLabel) {
-      const url = String(value);
-      if (!/^https?:\/\//i.test(url)) return MISSING_TAG_PLACEHOLDER;
-      return `<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">${escapeHtml(tag.linkLabel)}</a>`;
+    const text = String(value);
+
+    if (isInsideTag(html, offset)) {
+      if (isUnsafeUrlValue(text)) return MISSING_TAG_PLACEHOLDER;
+      if (tag.linkLabel && !/^https?:\/\//i.test(text)) {
+        return MISSING_TAG_PLACEHOLDER;
+      }
+      return escapeHtml(text);
     }
 
-    return escapeHtml(String(value));
+    if (tag.linkLabel) {
+      if (!/^https?:\/\//i.test(text)) return MISSING_TAG_PLACEHOLDER;
+      return `<a href="${escapeHtml(text)}" target="_blank" rel="noreferrer">${escapeHtml(tag.linkLabel)}</a>`;
+    }
+
+    return escapeHtml(text);
   });
 }
 

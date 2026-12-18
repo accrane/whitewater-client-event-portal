@@ -9,6 +9,7 @@ import {
   submitClientVendorForToken,
   uploadClientFileForToken,
 } from "@/lib/client/portal";
+import { ClientUploadRejectedError } from "@/lib/client/uploads";
 
 export async function markChecklistSectionReadyAction(formData: FormData) {
   const token = String(formData.get("token") || "").trim();
@@ -84,7 +85,18 @@ export async function uploadFileAction(formData: FormData) {
     throw new Error("Unable to upload file: missing file");
   }
 
-  await uploadClientFileForToken({ file, token });
+  try {
+    await uploadClientFileForToken({ file, token });
+  } catch (error) {
+    // Wrong type, too large, or the event's upload allowance is used up:
+    // say so on the page instead of an error screen.
+    if (error instanceof ClientUploadRejectedError) {
+      redirect(
+        `/e/${encodeURIComponent(token)}?upload=rejected-${error.reason}`,
+      );
+    }
+    throw error;
+  }
 
   revalidatePath(`/e/${token}`);
   redirect(`/e/${encodeURIComponent(token)}?upload=received`);

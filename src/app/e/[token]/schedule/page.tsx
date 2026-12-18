@@ -9,7 +9,8 @@ import {
 } from "@/lib/admin/event-schedule";
 import { getClientPortalEventByToken } from "@/lib/client/portal";
 import { formatEventDates } from "@/lib/dates/event-dates";
-import { buildMergeTagContext, resolveMergeTags } from "@/lib/merge-tags";
+import { buildMergeTagContext } from "@/lib/merge-tags";
+import { renderMergeTagHtml } from "@/lib/merge-tags/render";
 
 type ClientSchedulePageProps = {
   params: Promise<{
@@ -37,7 +38,7 @@ export default async function ClientSchedulePage({
   const mergeContext = buildMergeTagContext(event);
   const items = rawItems.map((item) => ({
     ...item,
-    note_html: resolveMergeTags(item.note_html, mergeContext),
+    note_html: renderMergeTagHtml(item.note_html, mergeContext),
   }));
 
   return (

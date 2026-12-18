@@ -1,4 +1,9 @@
+import { webhookSecretMatches } from "@/lib/ghl/reply-flags";
 import { parseGhlDraftEventPayload } from "@/lib/ghl/types";
+
+// Legacy MVP door for GHL drafts. No GHL workflow calls it any more (last
+// hit 2026-07-01; the inquiry webhook replaced it), so it's a removal
+// candidate. Same secret header as the other GHL webhooks.
 
 export async function POST(request: Request) {
   const expectedSecret = process.env.GHL_WEBHOOK_SECRET;
@@ -11,7 +16,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!providedSecret || providedSecret !== expectedSecret) {
+  if (!webhookSecretMatches(providedSecret, expectedSecret)) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 

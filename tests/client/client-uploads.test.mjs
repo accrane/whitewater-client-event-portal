@@ -91,3 +91,58 @@ test("buildClientUploadInsert records private storage metadata for coordinator r
     },
   });
 });
+
+test("uploads are typed by extension and must match their first bytes", async () => {
+  const { detectUploadMimeType, verifyClientUploadContent, validateClientUploadFile, ClientUploadRejectedError } =
+    await import("../../src/lib/client/uploads.ts");
+  const bytes = (...values) => new Uint8Array(values);
+  const text = (value) => new TextEncoder().encode(value);
+
+  assert.equal(detectUploadMimeType(text("%PDF-1.7 ...")), "application/pdf");
+  assert.equal(detectUploadMimeType(bytes(0xff, 0xd8, 0xff, 0xe0)), "image/jpeg");
+  assert.equal(
+    detectUploadMimeType(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0)),
+    "image/png",
+  );
+  assert.equal(
+    detectUploadMimeType(new Uint8Array([0, 0, 0, 24, ...text("ftypheic"), 0, 0])),
+    "image/heif",
+  );
+  assert.equal(detectUploadMimeType(text("<html><script>")), null);
+
+  // Windows often sends no type for HEIC: the extension decides.
+  const heic = validateClientUploadFile({ name: "IMG_1.HEIC", size: 10, type: "" });
+  assert.equal(heic.fileMimeType, "image/heic");
+  assert.equal(
+    verifyClientUploadContent(heic, new Uint8Array([0, 0, 0, 24, ...text("ftypmif1")])),
+    "image/heic",
+  );
+
+  const pdf = validateClientUploadFile({ name: "plan.pdf", size: 10, type: "application/pdf" });
+  assert.throws(
+    () => verifyClientUploadContent(pdf, text("MZ\x90\x00 not a pdf")),
+    (error) => error instanceof ClientUploadRejectedError && error.reason === "type",
+  );
+
+  // A PDF type with a .html name is refused before reading the file.
+  assert.throws(
+    () => validateClientUploadFile({ name: "page.html", size: 10, type: "application/pdf" }),
+    (error) => error instanceof ClientUploadRejectedError && error.reason === "type",
+  );
+});
+
+test("each event takes up to 100 client files or 500 MB", async () => {
+  const {
+    assertClientUploadAllowance,
+    MAX_CLIENT_UPLOADS_PER_EVENT,
+    MAX_CLIENT_UPLOAD_BYTES_PER_EVENT,
+  } = await import("../../src/lib/client/uploads.ts");
+  assert.equal(MAX_CLIENT_UPLOADS_PER_EVENT, 100);
+  assert.equal(MAX_CLIENT_UPLOAD_BYTES_PER_EVENT, 500 * 1024 * 1024);
+
+  assert.doesNotThrow(() => assertClientUploadAllowance(new Array(99).fill(1000), 1000));
+  assert.throws(() => assertClientUploadAllowance(new Array(100).fill(1000), 1000), /upload limit/);
+  const mb = 1024 * 1024;
+  assert.doesNotThrow(() => assertClientUploadAllowance([475 * mb], 25 * mb));
+  assert.throws(() => assertClientUploadAllowance([476 * mb], 25 * mb), /upload limit/);
+});

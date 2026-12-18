@@ -1,5 +1,6 @@
 import { appConfig } from "@/lib/env";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
+import { webhookSecretMatches } from "@/lib/ghl/reply-flags";
 import type { InquiryPayload } from "@/lib/ghl/types";
 import { parseGhlInquiryPayload } from "@/lib/ghl/types";
 import {
@@ -15,9 +16,10 @@ import {
 // GHL sends the custom data either at the top level or nested under
 // `customData` (webhook-body.ts); both are read.
 //
-// Every delivery the route turns away is written to the integration log as
-// `inquiry_webhook_rejected` so a missing draft can be diagnosed from the
-// portal, without server logs. An empty opportunity id is filled, in order,
+// Every authenticated delivery the route turns away is written to the
+// integration log as `inquiry_webhook_rejected` so a missing draft can be
+// diagnosed from the portal, without server logs. Calls without the right
+// secret go to the server log only, so nobody can flood the table. An empty opportunity id is filled, in order,
 // from GHL's standard data (its top-level `id` when the delivery describes an
 // opportunity) and then from the contact id — that contact's newest open
 // opportunity. GHL doesn't reliably fill `{{opportunity.id}}`.
@@ -32,11 +34,10 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!providedSecret || providedSecret !== expectedSecret) {
-    await logRejected("Unauthorized: the x-portal-webhook-secret header is missing or wrong.", {
-      status: 401,
-      secret_header_present: Boolean(providedSecret),
-    });
+  if (!webhookSecretMatches(providedSecret, expectedSecret)) {
+    console.warn(
+      `Inquiry webhook rejected: x-portal-webhook-secret ${providedSecret ? "wrong" : "missing"}`,
+    );
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
 
