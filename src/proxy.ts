@@ -32,18 +32,41 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  // Staff = signed in with a portal role. Pages and actions check this too
-  // (lib/admin/session.ts); the proxy just routes people to the right screen.
-  const isStaff = user ? getUserRole(user) !== null : false;
   const { pathname } = request.nextUrl;
   const isLoginPage = pathname === "/admin/login";
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
 
-  if (isAdminRoute && !isLoginPage && !user) {
+  // getClaims() refreshes an expiring session (writing the new cookies via
+  // setAll above) and verifies the access token's signature locally against
+  // the project's published signing keys, so most navigations make no Auth
+  // round trip here. (On a project still using the legacy shared secret it
+  // asks Supabase Auth instead, as getUser() did.) The claims can lag a
+  // role change until the token refreshes (about an hour), which is fine
+  // for routing: every page, action and API route checks the live user
+  // itself (lib/admin/session.ts), and that check is the authoritative one.
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims ?? null;
+  const signedIn = Boolean(claims?.sub);
+  // Staff = signed in with a portal role.
+  let isStaff = claims
+    ? getUserRole({
+        app_metadata: claims.app_metadata ?? null,
+        is_anonymous: claims.is_anonymous,
+      }) !== null
+    : false;
+
+  // Sending a signed-in user from the login page to /admin is the one
+  // decision the page check can't correct: if their role was just removed,
+  // /admin sends them back here and stale claims would bounce them again.
+  // So that case confirms with Supabase Auth.
+  if (isLoginPage && isStaff) {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    isStaff = user ? getUserRole(user) !== null : false;
+  }
+
+  if (isAdminRoute && !isLoginPage && !signedIn) {
     const url = request.nextUrl.clone();
     url.pathname = "/admin/login";
     url.searchParams.set("next", pathname);
