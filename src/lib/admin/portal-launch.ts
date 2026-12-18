@@ -1,3 +1,5 @@
+import "server-only";
+
 import { appConfig } from "@/lib/env";
 import {
   writePortalLinkToOpportunity,
@@ -20,7 +22,7 @@ type IntegrationLogInsert = {
   portal_event_id: string | null;
   status: IntegrationStatus;
   message: string;
-  details: Json;
+  details: NonNullable<Json>;
 };
 
 export type PortalLaunchPreparation = {
@@ -83,7 +85,7 @@ export async function prepareAdminPortalLaunch(
 
   const { error: updateError } = await supabase
     .from("events")
-    .update(updatePayload as never)
+    .update(updatePayload)
     .eq("id", eventId);
 
   if (updateError) {
@@ -135,7 +137,7 @@ export async function resetPortalLink(
       client_portal_token_hash: launch.tokenHash,
       client_portal_url: launch.portalUrl,
       expired_at: null,
-    } as never)
+    })
     .eq("id", eventId);
 
   if (updateError) {
@@ -163,7 +165,7 @@ export async function resetPortalLink(
         ? "portal_link_written"
         : `portal_link_write_failed: ${writeBack.error}`,
     },
-  } as never);
+  });
   if (logError) {
     console.error("Failed writing portal link reset log", logError.message);
   }
@@ -211,7 +213,7 @@ async function logPortalLaunchHandoff(
 
   const { error } = await supabase
     .from("integration_logs")
-    .insert(insertPayload as never);
+    .insert(insertPayload);
 
   if (error) {
     console.error("Failed writing portal launch handoff log", error.message);

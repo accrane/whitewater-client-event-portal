@@ -1,3 +1,5 @@
+import "server-only";
+
 import { sanitizeRichHtml } from "@/lib/html/sanitize";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import type {
@@ -46,7 +48,7 @@ export async function saveChecklistTemplateSection(
   if (input.id) {
     const { error } = await supabase
       .from("checklist_template_sections")
-      .update(values as never)
+      .update(values)
       .eq("id", input.id);
     if (error) throw error;
     return;
@@ -58,7 +60,7 @@ export async function saveChecklistTemplateSection(
   };
   const { error } = await supabase
     .from("checklist_template_sections")
-    .insert(insert as never);
+    .insert(insert);
   if (error) throw error;
 }
 
@@ -104,7 +106,7 @@ export async function saveEventChecklistSection(
   if (input.id) {
     const { error } = await supabase
       .from("event_checklist_sections")
-      .update(values as never)
+      .update(values)
       .eq("id", input.id)
       .eq("event_id", eventId);
     if (error) throw error;
@@ -118,7 +120,7 @@ export async function saveEventChecklistSection(
   };
   const { error } = await supabase
     .from("event_checklist_sections")
-    .insert(insert as never);
+    .insert(insert);
   if (error) throw error;
 }
 
@@ -145,7 +147,7 @@ export async function setEventChecklistSectionStatus(
   const supabase = createServiceRoleSupabaseClient();
   const { error } = await supabase
     .from("event_checklist_sections")
-    .update({ status } as never)
+    .update({ status })
     .eq("id", sectionId)
     .eq("event_id", eventId);
   if (error) throw error;
@@ -176,7 +178,7 @@ export async function moveEventChecklistSection(
     if (section.sort_order === sortOrder) continue;
     const { error } = await supabase
       .from("event_checklist_sections")
-      .update({ sort_order: sortOrder } as never)
+      .update({ sort_order: sortOrder })
       .eq("id", section.id)
       .eq("event_id", eventId);
     if (error) throw error;
@@ -211,7 +213,7 @@ export async function applyChecklistSectionsTemplate(
 
   const { error } = await supabase
     .from("event_checklist_sections")
-    .insert(inserts as never);
+    .insert(inserts);
   if (error) throw error;
 }
 
@@ -239,7 +241,7 @@ export async function moveChecklistTemplateSection(
     if (section.sort_order === sortOrder) continue;
     const { error } = await supabase
       .from("checklist_template_sections")
-      .update({ sort_order: sortOrder } as never)
+      .update({ sort_order: sortOrder })
       .eq("id", section.id);
     if (error) throw error;
   }

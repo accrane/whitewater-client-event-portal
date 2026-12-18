@@ -35,11 +35,6 @@ export const BLOCK_COLORS: Record<
   plain: { label: "White", background: "#ffffff" },
 };
 
-export const BLOCK_COLOR_KEYS = Object.keys(
-  BLOCK_COLORS,
-) as ScheduleBlockColor[];
-
-/** "13:05" (from <input type="time">) → minutes from midnight. */
 // WYSIWYG editors leave residue like "<br>" or "<p></p>" when notes were
 // opened but never written. A note only counts as content when visible text
 // or an image survives stripping the markup.
@@ -53,22 +48,6 @@ export function noteHtmlHasContent(html: string): boolean {
       .replace(/&nbsp;/gi, " ")
       .trim().length > 0
   );
-}
-
-export function timeInputToMinutes(value: string): number | null {
-  const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hours > 23 || minutes > 59) return null;
-  return hours * 60 + minutes;
-}
-
-/** Minutes from midnight → "13:05" for <input type="time"> values. */
-export function minutesToTimeInput(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
 /** Minutes from midnight → "1:05pm". */

@@ -1,3 +1,5 @@
+import "server-only";
+
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 

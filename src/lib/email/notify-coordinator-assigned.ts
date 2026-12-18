@@ -1,3 +1,5 @@
+import "server-only";
+
 import { buildEventStepsUrl } from "@/lib/admin/portal-urls";
 import { buildCoordinatorAssignedEmail } from "@/lib/email/coordinator-assigned";
 import { sendEmail } from "@/lib/email";

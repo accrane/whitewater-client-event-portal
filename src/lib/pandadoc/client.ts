@@ -1,7 +1,8 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import "server-only";
 
 import { appConfig } from "@/lib/env";
 import { vendorFetch } from "@/lib/http/vendor-fetch";
+import { pandaDocSignatureMatches } from "@/lib/pandadoc/webhook";
 
 // Thin PandaDoc REST client (public API v1). Sandbox and production keys use
 // the same host; only the key differs. Every call degrades to a typed
@@ -112,18 +113,10 @@ export async function pandaDocDownload(
 }
 
 // PandaDoc signs each webhook delivery with HMAC-SHA256 over the raw body
-// using the shared key from the webhook's settings, passed as a `signature`
-// query parameter on the request URL.
+// using the shared key from the webhook's settings (pandaDocSignatureMatches).
 export function verifyPandaDocWebhookSignature(
   rawBody: string,
   signature: string | null,
 ): boolean {
-  const key = appConfig.pandadoc.webhookKey;
-  if (!key || !signature) return false;
-
-  const expected = createHmac("sha256", key).update(rawBody).digest("hex");
-  const provided = signature.trim().toLowerCase();
-  if (expected.length !== provided.length) return false;
-
-  return timingSafeEqual(Buffer.from(expected), Buffer.from(provided));
+  return pandaDocSignatureMatches(rawBody, signature, appConfig.pandadoc.webhookKey);
 }

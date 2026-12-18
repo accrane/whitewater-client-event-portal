@@ -1,3 +1,5 @@
+import "server-only";
+
 import { buildContractRejectedEmail } from "@/lib/email/contract-rejected";
 import { sendEmail } from "@/lib/email";
 import { appConfig, getOptionalEnv } from "@/lib/env";

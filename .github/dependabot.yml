@@ -1,0 +1,21 @@
+# Dependency update pull requests. npm weekly, with minor and patch updates
+# grouped into one PR (majors and security fixes come on their own);
+# GitHub Actions monthly. Each PR runs the check workflow; nothing merges
+# on its own, and adding a new dependency still needs Austin's approval.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

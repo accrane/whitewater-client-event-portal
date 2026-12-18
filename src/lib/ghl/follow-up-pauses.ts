@@ -1,3 +1,5 @@
+import "server-only";
+
 import { appConfig } from "@/lib/env";
 import { setContactTag } from "@/lib/ghl/contact-tags";
 import {

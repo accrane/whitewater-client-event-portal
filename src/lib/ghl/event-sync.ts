@@ -1,10 +1,5 @@
-import { shiftedEventEnd, toIsoDate } from "@/lib/dates/event-dates";
 import { fetchGhlContact } from "@/lib/ghl/contacts";
-import {
-  findDateOfInterest,
-  findFieldNumber,
-  findFieldString,
-} from "@/lib/ghl/field-values";
+import { findFieldString } from "@/lib/ghl/field-values";
 import { INQUIRY_FIELD_IDS } from "@/lib/ghl/inquiry-fields";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
 import {
@@ -12,23 +7,11 @@ import {
   fetchOpportunityFieldIndex,
   listGhlUsers,
 } from "@/lib/ghl/location-data";
+import { buildSyncedSnapshot } from "@/lib/ghl/opportunity-snapshot";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import type { Database, Json } from "@/types/database";
 
 type EventRow = Database["public"]["Tables"]["events"]["Row"];
-
-// Opportunity custom-field keys the sync reads (see docs/ghl-custom-fields.md).
-const FIELD_KEYS = {
-  dateOfInterest: "opportunity.date_of_interest",
-  groupEventName: "opportunity.groupevent_name",
-  inquiryType: "opportunity.inquiry_type",
-  numberOfGuests: "opportunity.number_of_guests",
-  activityPassCount: "opportunity.activity_pass_count",
-  numberOfParkingPasses: "opportunity.number_of_parking_passes",
-  numberOfStorageBins: "opportunity.number_of_storage_bins",
-  proposalLink: "opportunity.proposal_link",
-  revisedProposalLink: "opportunity.revised_proposal_link",
-} as const;
 
 // Refreshes an event's stored GHL snapshot from the live opportunity: event
 // name, type, Date of Interest, contact id, and the coordinator (GHL assigned
@@ -55,144 +38,19 @@ export async function syncEventFromGhl(eventId: string): Promise<void> {
 
   if (!opportunity) return;
 
-  const fieldId = (key: string) => fieldIndex.get(key) ?? "";
-  const eventDate = findDateOfInterest(
-    opportunity.customFields,
-    fieldId(FIELD_KEYS.dateOfInterest),
-  );
-  const eventName = findFieldString(
-    opportunity.customFields,
-    fieldId(FIELD_KEYS.groupEventName),
-  );
-  const eventType = findFieldString(
-    opportunity.customFields,
-    fieldId(FIELD_KEYS.inquiryType),
-  );
-  const numberOfGuests = findFieldNumber(
-    opportunity.customFields,
-    fieldId(FIELD_KEYS.numberOfGuests),
-  );
-  const activityPassCount = findFieldNumber(
-    opportunity.customFields,
-    fieldId(FIELD_KEYS.activityPassCount),
-  );
-  const numberOfParkingPasses = findFieldNumber(
-    opportunity.customFields,
-    fieldId(FIELD_KEYS.numberOfParkingPasses),
-  );
-  const numberOfStorageBins = findFieldNumber(
-    opportunity.customFields,
-    fieldId(FIELD_KEYS.numberOfStorageBins),
-  );
-  const proposalLink = findFieldString(
-    opportunity.customFields,
-    fieldId(FIELD_KEYS.proposalLink),
-  );
-  // Until someone creates Revised Proposal Link in GHL there's nothing to
-  // read, so the link the contract sync stored stays put.
-  const revisedProposalFieldId = fieldIndex.get(FIELD_KEYS.revisedProposalLink);
-  const assignedUser = opportunity.assignedTo
-    ? users.find((user) => user.id === opportunity.assignedTo)
-    : undefined;
   // The person who originally inquired — shown on the admin event page and
   // the anchor for the conversations drawer.
   const contact = opportunity.contactId
     ? await fetchGhlContact(opportunity.contactId)
     : null;
 
-  // The inquiry form's Company/Organization Name; the contact's company when
-  // the form left it blank.
-  const companyName =
-    findFieldString(opportunity.customFields, INQUIRY_FIELD_IDS.companyName) ??
-    contact?.companyName ??
-    null;
-
-  const existingSnapshot =
-    event.ghl_snapshot &&
-    typeof event.ghl_snapshot === "object" &&
-    !Array.isArray(event.ghl_snapshot)
-      ? (event.ghl_snapshot as Record<string, Json>)
-      : {};
-
-  const existingLinks =
-    existingSnapshot.links &&
-    typeof existingSnapshot.links === "object" &&
-    !Array.isArray(existingSnapshot.links)
-      ? (existingSnapshot.links as Record<string, Json>)
-      : {};
-
-  // A date changed in GHL itself: a multi-day event keeps its length. The
-  // event's rooms stay put; the event page flags any that no longer sit on
-  // the event's days.
-  const previousDate = toIsoDate(
-    typeof existingSnapshot.eventDate === "string"
-      ? existingSnapshot.eventDate
-      : null,
-  );
-  const dateChanged = eventDate !== null && eventDate !== previousDate;
-  const previousEnd =
-    typeof existingSnapshot.eventEndDate === "string"
-      ? existingSnapshot.eventEndDate
-      : null;
-
-  const snapshot: Record<string, Json> = {
-    ...existingSnapshot,
-    ...(eventName || opportunity.name
-      ? { eventName: (eventName ?? opportunity.name) as Json }
-      : {}),
-    ...(eventType ? { eventType } : {}),
-    ...(companyName ? { companyName } : {}),
-    ...(eventDate ? { eventDate } : {}),
-    ...(dateChanged && eventDate
-      ? { eventEndDate: shiftedEventEnd(previousDate, previousEnd, eventDate) }
-      : {}),
-    // GHL owns these: app edits write back to GHL, so the live opportunity
-    // is authoritative here. GHL reports monetaryValue as 0 when unset (and the
-    // app pushes 0 to clear it), so 0 renders as blank.
-    value:
-      opportunity.monetaryValue !== null && opportunity.monetaryValue > 0
-        ? opportunity.monetaryValue
-        : null,
-    numberOfGuests,
-    activityPassCount,
-    numberOfParkingPasses,
-    numberOfStorageBins,
-    // The portal writes both proposal links from its contracts
-    // (syncProposalLinksFromContracts) and GHL keeps them, so the live
-    // fields are read back as they are — blanking one in GHL blanks it here
-    // until the next contract sync writes it again.
-    links: {
-      ...existingLinks,
-      proposal: proposalLink,
-      ...(revisedProposalFieldId
-        ? {
-            revisedProposal: findFieldString(
-              opportunity.customFields,
-              revisedProposalFieldId,
-            ),
-          }
-        : {}),
-    },
-    ...(assignedUser
-      ? {
-          planner: {
-            id: assignedUser.id,
-            name: assignedUser.name,
-            email: assignedUser.email,
-            phone: null,
-          },
-        }
-      : {}),
-    ...(contact
-      ? {
-          contact: {
-            name: contact.name,
-            email: contact.email,
-            phone: contact.phone,
-          },
-        }
-      : {}),
-  };
+  const { snapshot, dateChanged, previousDate, eventDate } = buildSyncedSnapshot({
+    existingSnapshot: event.ghl_snapshot,
+    opportunity,
+    fieldIndex,
+    users,
+    contact,
+  });
 
   const { error: updateError } = await supabase
     .from("events")
@@ -202,7 +60,7 @@ export async function syncEventFromGhl(eventId: string): Promise<void> {
       last_synced_at: new Date().toISOString(),
       last_sync_status: "success",
       last_sync_error: null,
-    } as never)
+    })
     .eq("id", eventId);
 
   if (updateError) {
@@ -256,7 +114,7 @@ export async function storeInquiryCompany(event: EventRow): Promise<void> {
   const supabase = createServiceRoleSupabaseClient();
   const { error } = await supabase
     .from("events")
-    .update({ ghl_snapshot: { ...snapshot, companyName } } as never)
+    .update({ ghl_snapshot: { ...snapshot, companyName } })
     .eq("id", event.id);
   if (error) console.error("Failed storing the inquiry's company", error.message);
 }

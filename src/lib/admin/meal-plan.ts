@@ -1,3 +1,5 @@
+import "server-only";
+
 import { isFoodCatalogCategory } from "@/lib/contracts/shared";
 import {
   normalizeMealPlan,
@@ -66,7 +68,7 @@ export async function saveEventMealPlan(
 
   const { error: updateError } = await supabase
     .from("events")
-    .update({ meal_plan: plan } as never)
+    .update({ meal_plan: plan })
     .eq("id", eventId);
 
   if (updateError) {

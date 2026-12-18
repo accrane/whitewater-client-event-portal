@@ -20,12 +20,6 @@ export function daysUntil(date: string | Date, from = new Date()): number {
   return Math.ceil((end.getTime() - start.getTime()) / 86_400_000);
 }
 
-export function isWithinDays(date: string | Date, days: number): boolean {
-  const remaining = daysUntil(date);
-
-  return remaining >= 0 && remaining <= days;
-}
-
 // "Friday, November 20th": the event-day line coordinators put above a
 // contract's items. Empty for a missing or unparseable date.
 export function formatEventDayHeading(date: string | null): string {

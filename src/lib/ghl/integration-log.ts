@@ -12,7 +12,7 @@ type IntegrationLogInsert = {
   portal_event_id: string | null;
   status: IntegrationStatus;
   message: string;
-  details: Json;
+  details: NonNullable<Json>;
 };
 
 export type LogIntegrationEventArgs = {
@@ -23,7 +23,7 @@ export type LogIntegrationEventArgs = {
   portalEventId?: string | null;
   status: IntegrationStatus;
   message: string;
-  details?: Json;
+  details?: NonNullable<Json>;
 };
 
 export async function logIntegrationEvent({
@@ -50,7 +50,7 @@ export async function logIntegrationEvent({
 
   const { error } = await supabase
     .from("integration_logs")
-    .insert(insertPayload as never);
+    .insert(insertPayload);
 
   if (error) {
     console.error("Failed writing integration log", error.message);

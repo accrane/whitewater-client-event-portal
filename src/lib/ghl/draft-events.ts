@@ -1,3 +1,5 @@
+import "server-only";
+
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
 import type { CreateDraftEventPayload } from "@/lib/ghl/types";
@@ -12,7 +14,7 @@ type EventInsert = {
   ghl_contact_id: string | null;
   ghl_opportunity_id: string | null;
   status: "draft";
-  ghl_snapshot: Json;
+  ghl_snapshot: NonNullable<Json>;
   last_synced_at: string;
   last_sync_status: "success";
   last_sync_error: null;
@@ -78,7 +80,7 @@ export async function createOrReuseDraftEvent(
 
   const { data: insertedEvent, error: insertError } = await supabase
     .from("events")
-    .insert(insertPayload as never)
+    .insert(insertPayload)
     .select("*")
     .single();
 
@@ -110,6 +112,6 @@ export async function createOrReuseDraftEvent(
   return { created: true, event };
 }
 
-function toJson(value: unknown): Json {
-  return JSON.parse(JSON.stringify(value)) as Json;
+function toJson(value: unknown): NonNullable<Json> {
+  return JSON.parse(JSON.stringify(value)) as NonNullable<Json>;
 }
