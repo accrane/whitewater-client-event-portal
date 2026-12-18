@@ -236,7 +236,7 @@ export async function importSalesforceBookedEvents({
         .from("events")
         .update({
           ghl_snapshot: JSON.parse(JSON.stringify({ ...snapshot, salesforce: info })),
-        } as never)
+        })
         .eq("id", existing.id);
       if (error) {
         errors.push(`${opportunity.sf_id}: ${error.message}`);
@@ -269,7 +269,7 @@ export async function importSalesforceBookedEvents({
         inquiry_source: "salesforce",
         sf_opportunity_id: opportunity.sf_id,
         ghl_snapshot: JSON.parse(JSON.stringify(snapshot)),
-      } as never)
+      })
       .select("id")
       .single();
     if (error || !inserted) {

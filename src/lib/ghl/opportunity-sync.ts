@@ -1063,7 +1063,7 @@ async function recordWriteBackFailure(
     details: {
       ghl_opportunity_id: event.ghl_opportunity_id,
       error: failure.error,
-    } as Json,
+    },
   });
 
   return { ok: false, ...failure };
@@ -1081,7 +1081,7 @@ async function setEventSyncStatus(
       last_synced_at: new Date().toISOString(),
       last_sync_status: status,
       last_sync_error: error,
-    } as never)
+    })
     .eq("id", eventId);
 
   if (updateError) {

@@ -75,7 +75,7 @@ export async function saveScheduleGroup(
   if (input.id) {
     const { error } = await supabase
       .from("event_schedule_groups")
-      .update({ name: input.name, size: input.size } as never)
+      .update({ name: input.name, size: input.size })
       .eq("id", input.id)
       .eq("event_id", eventId);
     if (error) throw error;
@@ -90,7 +90,7 @@ export async function saveScheduleGroup(
   };
   const { error } = await supabase
     .from("event_schedule_groups")
-    .insert(insert as never);
+    .insert(insert);
   if (error) throw error;
 }
 
@@ -136,7 +136,7 @@ export async function saveScheduleBlock(
   if (input.id) {
     const { error } = await supabase
       .from("event_schedule_blocks")
-      .update(values as never)
+      .update(values)
       .eq("id", input.id)
       .eq("event_id", eventId);
     if (error) throw error;
@@ -146,7 +146,7 @@ export async function saveScheduleBlock(
   const insert: BlockInsert = { event_id: eventId, ...values };
   const { error } = await supabase
     .from("event_schedule_blocks")
-    .insert(insert as never);
+    .insert(insert);
   if (error) throw error;
 }
 
@@ -179,7 +179,7 @@ export async function saveEventNote(
   if (input.id) {
     const { error } = await supabase
       .from("event_notes")
-      .update({ title: input.title, content: input.content } as never)
+      .update({ title: input.title, content: input.content })
       .eq("id", input.id)
       .eq("event_id", eventId);
     if (error) throw error;
@@ -191,7 +191,7 @@ export async function saveEventNote(
     title: input.title,
     content: input.content,
     sort_order: input.sortOrder ?? 0,
-  } as never);
+  });
   if (error) throw error;
 }
 
@@ -248,7 +248,7 @@ export async function saveScheduleItem(
   if (input.id) {
     const { error } = await supabase
       .from("event_schedule_items")
-      .update(values as never)
+      .update(values)
       .eq("id", input.id)
       .eq("event_id", eventId);
     if (error) throw error;
@@ -262,7 +262,7 @@ export async function saveScheduleItem(
   };
   const { error } = await supabase
     .from("event_schedule_items")
-    .insert(insert as never);
+    .insert(insert);
   if (error) throw error;
 }
 
@@ -304,7 +304,7 @@ export async function moveScheduleItem(
     if (item.sort_order === sortOrder) continue;
     const { error } = await supabase
       .from("event_schedule_items")
-      .update({ sort_order: sortOrder } as never)
+      .update({ sort_order: sortOrder })
       .eq("id", item.id)
       .eq("event_id", eventId);
     if (error) throw error;
@@ -338,7 +338,7 @@ export async function applyScheduleItemsTemplate(
 
   const { error } = await supabase
     .from("event_schedule_items")
-    .insert(inserts as never);
+    .insert(inserts);
   if (error) throw error;
 }
 
@@ -370,7 +370,7 @@ export async function saveScheduleTemplateItem(
   if (input.id) {
     const { error } = await supabase
       .from("schedule_template_items")
-      .update(values as never)
+      .update(values)
       .eq("id", input.id);
     if (error) throw error;
     return;
@@ -382,7 +382,7 @@ export async function saveScheduleTemplateItem(
   };
   const { error } = await supabase
     .from("schedule_template_items")
-    .insert(insert as never);
+    .insert(insert);
   if (error) throw error;
 }
 
@@ -418,7 +418,7 @@ export async function moveScheduleTemplateItem(
     if (item.sort_order === sortOrder) continue;
     const { error } = await supabase
       .from("schedule_template_items")
-      .update({ sort_order: sortOrder } as never)
+      .update({ sort_order: sortOrder })
       .eq("id", item.id);
     if (error) throw error;
   }
@@ -485,7 +485,7 @@ export async function applyScheduleTemplate(eventId: string): Promise<void> {
   const { data: groupRows, error: groupsError } = await supabase
     .from("event_schedule_groups")
     .insert(
-      TEMPLATE_GROUPS.map((group) => ({ ...group, event_id: eventId })) as never,
+      TEMPLATE_GROUPS.map((group) => ({ ...group, event_id: eventId })),
     )
     .select("id, sort_order");
   if (groupsError) throw groupsError;
@@ -504,7 +504,7 @@ export async function applyScheduleTemplate(eventId: string): Promise<void> {
 
   const { error: blocksError } = await supabase
     .from("event_schedule_blocks")
-    .insert(blockInserts as never);
+    .insert(blockInserts);
   if (blocksError) throw blocksError;
 
   const { count, error: notesCountError } = await supabase
@@ -520,7 +520,7 @@ export async function applyScheduleTemplate(eventId: string): Promise<void> {
         title,
         content: "",
         sort_order: index,
-      })) as never,
+      })),
     );
     if (notesError) throw notesError;
   }

@@ -14,7 +14,7 @@ type EventInsert = {
   ghl_opportunity_id: string;
   ghl_contact_id: string | null;
   status: "draft";
-  ghl_snapshot: Json;
+  ghl_snapshot: NonNullable<Json>;
 };
 
 export type CreateInquiryEventResult = {
@@ -92,7 +92,7 @@ export async function createOrReuseInquiryEvent(
 
   const { data: insertedEvent, error: insertError } = await supabase
     .from("events")
-    .insert(insertPayload as never)
+    .insert(insertPayload)
     .select("*")
     .single();
 
@@ -143,6 +143,6 @@ function writeBackLabel(outcome: {
   return outcome.skipped ? "skipped" : "failed";
 }
 
-function toJson(value: unknown): Json {
-  return JSON.parse(JSON.stringify(value)) as Json;
+function toJson(value: unknown): NonNullable<Json> {
+  return JSON.parse(JSON.stringify(value)) as NonNullable<Json>;
 }

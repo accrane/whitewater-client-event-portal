@@ -209,7 +209,7 @@ async function updateContractRow(
   const supabase = createServiceRoleSupabaseClient();
   const { data, error } = await supabase
     .from("event_contracts")
-    .update(patch as never)
+    .update(patch)
     .eq("id", contractId)
     .select("*")
     .single();
@@ -619,7 +619,7 @@ export async function createEventContract(
 
   const { data: inserted, error: insertError } = await supabase
     .from("event_contracts")
-    .insert(insert as never)
+    .insert(insert)
     .select("*")
     .single();
   if (insertError) {
@@ -1393,7 +1393,7 @@ async function applySignedContractActions(
       signed_actions_running_until: new Date(
         now.getTime() + SIGNED_STEPS_LEASE_MS,
       ).toISOString(),
-    } as never)
+    })
     .eq("id", row.id)
     .or(
       `signed_actions_running_until.is.null,signed_actions_running_until.lt."${now.toISOString()}"`,

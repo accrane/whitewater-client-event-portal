@@ -60,7 +60,7 @@ export async function syncEventFromGhl(eventId: string): Promise<void> {
       last_synced_at: new Date().toISOString(),
       last_sync_status: "success",
       last_sync_error: null,
-    } as never)
+    })
     .eq("id", eventId);
 
   if (updateError) {
@@ -114,7 +114,7 @@ export async function storeInquiryCompany(event: EventRow): Promise<void> {
   const supabase = createServiceRoleSupabaseClient();
   const { error } = await supabase
     .from("events")
-    .update({ ghl_snapshot: { ...snapshot, companyName } } as never)
+    .update({ ghl_snapshot: { ...snapshot, companyName } })
     .eq("id", event.id);
   if (error) console.error("Failed storing the inquiry's company", error.message);
 }
