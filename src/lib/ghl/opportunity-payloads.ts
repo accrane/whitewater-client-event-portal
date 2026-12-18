@@ -32,3 +32,19 @@ export function buildPlanningStageBody(
 ): OpportunityUpdateBody {
   return { pipelineId, pipelineStageId: planningStageId };
 }
+
+// App fields → opportunity custom fields, for fields that exist in this GHL
+// location (`fieldIndex`: field key → id). A field GHL doesn't have is left
+// out; null blanks the field.
+export function buildCustomFieldUpdates<Field extends string>(
+  keys: Readonly<Record<Field, string>>,
+  fieldIndex: ReadonlyMap<string, string>,
+  values: Readonly<Record<NoInfer<Field>, string | number | null>>,
+): { id: string; field_value: string }[] {
+  return (Object.entries(keys) as [Field, string][]).flatMap(([field, key]) => {
+    const fieldId = fieldIndex.get(key);
+    if (!fieldId) return [];
+    const value = values[field];
+    return [{ id: fieldId, field_value: value === null ? "" : String(value) }];
+  });
+}

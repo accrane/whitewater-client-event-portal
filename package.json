@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test \"tests/**/*.test.mjs\"",
+    "test": "node --import ./tests/setup/resolve.mjs --test \"tests/**/*.test.mjs\"",
     "typecheck": "next typegen && tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm test"
   },

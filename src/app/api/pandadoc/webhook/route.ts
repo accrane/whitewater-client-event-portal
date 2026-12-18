@@ -1,6 +1,10 @@
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
 import { syncContractByDocumentId } from "@/lib/admin/contracts";
 import { verifyPandaDocWebhookSignature } from "@/lib/pandadoc/client";
+import {
+  webhookDocumentIds,
+  webhookResponseStatus,
+} from "@/lib/pandadoc/webhook";
 
 // PandaDoc webhook receiver. Register this URL in PandaDoc (Settings →
 // Integrations → API → Webhooks) for document_state_changed and
@@ -30,16 +34,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const events = Array.isArray(payload) ? payload : [payload];
-  const documentIds = new Set<string>();
-
-  for (const raw of events) {
-    if (!raw || typeof raw !== "object") continue;
-    const data = (raw as { data?: { id?: unknown } }).data;
-    if (data && typeof data.id === "string" && data.id) {
-      documentIds.add(data.id);
-    }
-  }
+  const documentIds = webhookDocumentIds(payload);
 
   const results: Record<string, string> = {};
 
@@ -63,11 +58,10 @@ export async function POST(request: Request) {
     }
   }
 
-  // A document that failed to process answers 500 so PandaDoc delivers it
-  // again (re-syncing is safe: the app re-reads the document either way).
-  const anyFailed = Object.values(results).includes("error");
+  // A failed document answers 500 so PandaDoc delivers it again.
+  const status = webhookResponseStatus(results);
   return Response.json(
-    { ok: !anyFailed, documents: results },
-    { status: anyFailed ? 500 : 200 },
+    { ok: status === 200, documents: results },
+    { status },
   );
 }

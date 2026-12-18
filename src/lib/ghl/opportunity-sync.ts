@@ -14,6 +14,7 @@ import {
 import { createContactNote } from "@/lib/ghl/notes";
 import { fetchConfiguredPipeline } from "@/lib/ghl/opportunities";
 import {
+  buildCustomFieldUpdates,
   buildEventFieldWriteBackBody,
   buildPlanningStageBody,
   buildPortalLinkWriteBackBody,
@@ -150,16 +151,7 @@ export async function writeOpportunityEventDetails(
   }
 
   const fieldIndex = await fetchOpportunityFieldIndex();
-  const customFields = Object.entries(SUMMARY_FIELD_KEYS).flatMap(
-    ([field, key]) => {
-      const fieldId = fieldIndex.get(key);
-      if (!fieldId) return [];
-      const value = updates[field as keyof typeof SUMMARY_FIELD_KEYS];
-      return [
-        { id: fieldId, field_value: value === null ? "" : String(value) },
-      ];
-    },
-  );
+  const customFields = buildCustomFieldUpdates(SUMMARY_FIELD_KEYS, fieldIndex, updates);
 
   const body: OpportunityUpdateBody = {
     ...(updates.monetaryValue !== undefined
@@ -277,13 +269,10 @@ export async function writeOpportunityFacilitator(
   }
 
   const fieldIndex = await fetchOpportunityFieldIndex();
-  const customFields = Object.entries(FACILITATOR_FIELD_KEYS).flatMap(
-    ([field, key]) => {
-      const fieldId = fieldIndex.get(key);
-      if (!fieldId) return [];
-      const value = facilitator[field as keyof typeof FACILITATOR_FIELD_KEYS];
-      return [{ id: fieldId, field_value: value ?? "" }];
-    },
+  const customFields = buildCustomFieldUpdates(
+    FACILITATOR_FIELD_KEYS,
+    fieldIndex,
+    facilitator,
   );
 
   if (customFields.length === 0) {

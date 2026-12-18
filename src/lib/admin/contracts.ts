@@ -60,6 +60,20 @@ import {
   type ManualPaymentKind,
   type SignedContractStep,
 } from "@/lib/contracts/shared";
+import {
+  VALUE_CONTRACT_STATUSES,
+  clearManualPaymentPatch,
+  contractSyncPatch,
+  contractValueMoved,
+  contractsValueTotal,
+  describeSignedRun,
+  ghlStageOutcome,
+  manualPaymentDecision,
+  proposalLinksToWrite,
+  rejectionEmailDue,
+  signedRunResultPatch,
+  type SignedStepOutcomes,
+} from "@/lib/contracts/sync-rules";
 import type { Database, Json } from "@/types/database";
 
 export {
@@ -884,15 +898,6 @@ export async function updateEventContract(
 
 // Contracts that represent money on the table: everything with a live
 // PandaDoc document that wasn't declined, voided, or never created.
-const VALUE_CONTRACT_STATUSES: ContractStatus[] = [
-  "draft",
-  "approval",
-  "rejected",
-  "sent",
-  "viewed",
-  "completed",
-];
-
 // The event's Value is the sum of its contracts (PandaDoc's total where
 // known, else the app subtotal). Recomputed after every contract change and
 // mirrored to the GHL opportunity's monetaryValue, which the event page
@@ -918,14 +923,7 @@ export async function syncEventValueFromContracts(
   >[];
   if (rows.length === 0) return;
 
-  const total =
-    Math.round(
-      rows.reduce(
-        (sum, row) =>
-          sum + (toNumber(row.grand_total) ?? toNumber(row.subtotal) ?? 0),
-        0,
-      ) * 100,
-    ) / 100;
+  const total = contractsValueTotal(rows);
 
   // Cheap when nothing moved: page-load syncs call this too, and a GHL
   // write per page view would be wasteful.
@@ -975,26 +973,13 @@ export async function syncProposalLinksFromContracts(
     })),
   );
   const stored = parseGhlSnapshot(event.ghl_snapshot).links;
-  // Only clear a link the portal put there: a proposal link from before the
-  // portal made proposals (GHL's own PandaDoc integration) stays until a
-  // portal proposal replaces it.
   const ours = new Set(
     (contracts ?? [])
       .map((row) => row.pandadoc_shared_link)
       .filter((link): link is string => Boolean(link)),
   );
-  const keepUnlessOurs = (next: string | null, previous: string | undefined) =>
-    next ?? (previous && !ours.has(previous) ? previous : null);
-  const links = {
-    proposal: keepUnlessOurs(computed.proposal, stored?.proposal),
-    revisedProposal: keepUnlessOurs(computed.revisedProposal, stored?.revisedProposal),
-  };
-  if (
-    (stored?.proposal ?? null) === links.proposal &&
-    (stored?.revisedProposal ?? null) === links.revisedProposal
-  ) {
-    return;
-  }
+  const links = proposalLinksToWrite(computed, stored, ours);
+  if (!links) return;
 
   const result = await writeProposalLinksToOpportunity(event, links);
   if (!result.ok) return;
@@ -1006,37 +991,6 @@ export async function syncProposalLinksFromContracts(
       revisedProposal: links.revisedProposal,
     },
   });
-}
-
-function mapPandaDocStatus(raw: string): ContractStatus {
-  switch (raw) {
-    case "document.uploaded":
-    case "document.draft":
-      return "draft";
-    case "document.waiting_approval":
-      return "approval";
-    // The approval workflow turned it down; the approver's note comes with
-    // the details (approval_execution) and is kept on the row.
-    case "document.rejected":
-      return "rejected";
-    case "document.viewed":
-      return "viewed";
-    // waiting_pay = every recipient signed and PandaDoc is now collecting
-    // the payment the template asks for. It counts as signed here (the
-    // signature steps run); the rooms wait for document.paid or a
-    // coordinator's "Paying by check" (contractPaymentReceived).
-    case "document.waiting_pay":
-    case "document.completed":
-    case "document.paid":
-      return "completed";
-    case "document.declined":
-      return "declined";
-    case "document.voided":
-      return "voided";
-    default:
-      // sent, waiting_approval, approved, waiting_pay, external_review, ...
-      return "sent";
-  }
 }
 
 // Refreshes one contract from PandaDoc and runs the signed side effects the
@@ -1084,55 +1038,7 @@ export async function syncContractFromPandaDoc(
     }
   }
 
-  const status = mapPandaDocStatus(details.data.status);
-  const now = new Date().toISOString();
-  // The customer's own PandaDoc link. PandaDoc only issues it once the
-  // document is sent, and a re-send after an edit can change it.
-  const recipientEmail = row.recipient_email?.toLowerCase();
-  const recipient =
-    details.data.recipients.find(
-      (candidate) =>
-        recipientEmail && candidate.email?.toLowerCase() === recipientEmail,
-    ) ?? details.data.recipients.find((candidate) => candidate.sharedLink);
-
-  const patch: ContractUpdate = {
-    pandadoc_status: details.data.status,
-    pandadoc_shared_link: recipient?.sharedLink ?? null,
-    grand_total: details.data.grandTotal ?? toNumber(row.grand_total),
-    last_error: null,
-  };
-
-  // Don't let a stale "sent" from PandaDoc regress a row that's already
-  // further along (e.g. the webhook raced a page-load refresh).
-  const finalStatuses: ContractStatus[] = ["completed", "declined", "voided"];
-  if (!finalStatuses.includes(row.status) || finalStatuses.includes(status)) {
-    patch.status = status;
-  }
-  if (status === "viewed" && !row.viewed_at) patch.viewed_at = now;
-  if (status === "completed" && !row.completed_at) {
-    patch.completed_at = details.data.dateCompleted ?? now;
-  }
-  if (
-    ["approval", "rejected", "sent", "viewed", "completed"].includes(status) &&
-    !row.sent_at
-  ) {
-    patch.sent_at = now;
-  }
-  // A manager's rejection in PandaDoc's approval step: keep their note for
-  // the coordinator and stamp when the portal first saw it. Leaving
-  // "rejected" (the contract edited and re-sent, or resubmitted inside
-  // PandaDoc) clears all of it — the next rejection starts afresh.
-  if (status === "rejected") {
-    const rejection = details.data.rejection;
-    patch.review_notes = rejection?.message ?? null;
-    patch.rejected_by = rejection?.byName ?? rejection?.byEmail ?? null;
-    if (row.status !== "rejected") patch.rejected_at = now;
-  } else if (row.status === "rejected") {
-    patch.review_notes = null;
-    patch.rejected_at = null;
-    patch.rejected_by = null;
-    patch.rejection_notified_at = null;
-  }
+  const patch = contractSyncPatch(row, details.data, new Date().toISOString());
 
   let updated = await updateContractRow(row.id, patch);
 
@@ -1153,12 +1059,7 @@ export async function syncContractFromPandaDoc(
     });
   }
   // One email per rejection: sent until it succeeds, never again after.
-  if (
-    updated.status === "rejected" &&
-    updated.rejected_at &&
-    (!updated.rejection_notified_at ||
-      updated.rejection_notified_at < updated.rejected_at)
-  ) {
+  if (rejectionEmailDue(updated)) {
     const sent = await notifyContractRejected({
       id: updated.id,
       eventId: updated.event_id,
@@ -1182,11 +1083,7 @@ export async function syncContractFromPandaDoc(
 
   // A changed total (PandaDoc recomputed) or a status leaving/entering the
   // counted set moves the event value.
-  if (
-    toNumber(updated.grand_total) !== toNumber(row.grand_total) ||
-    VALUE_CONTRACT_STATUSES.includes(updated.status) !==
-      VALUE_CONTRACT_STATUSES.includes(row.status)
-  ) {
+  if (contractValueMoved(row, updated)) {
     await syncEventValueFromContracts(updated.event_id);
   }
 
@@ -1552,7 +1449,7 @@ async function runSignedSteps(row: ContractRow): Promise<ContractRow> {
     ? `error: couldn't load the event (${eventError.message})`
     : "skipped: event not found";
 
-  const outcomes: Partial<Record<SignedContractStep, string>> = {};
+  const outcomes: SignedStepOutcomes = {};
 
   // 1. Rooms, once the contract is paid: every reservation on the event
   // becomes booked.
@@ -1571,12 +1468,7 @@ async function runSignedSteps(row: ContractRow): Promise<ContractRow> {
   // 2. GHL: opportunity → Booked stage.
   if (steps.includes("ghl_stage")) {
     if (event) {
-      const moved = await moveOpportunityToBooked(event);
-      outcomes.ghl_stage = moved.ok
-        ? "booked"
-        : moved.skipped
-          ? `skipped: ${moved.error}`
-          : `error: ${moved.error}`;
+      outcomes.ghl_stage = ghlStageOutcome(await moveOpportunityToBooked(event));
     } else {
       outcomes.ghl_stage = noEvent;
     }
@@ -1599,59 +1491,19 @@ async function runSignedSteps(row: ContractRow): Promise<ContractRow> {
   }
 
   const stillPending = failedSignedContractSteps(outcomes);
-  const roomsBooked = outcomes.reservations === "booked";
-  const updated = await updateContractRow(row.id, {
-    signed_actions_pending: stillPending,
-    signed_actions_running_until: null,
-    ...(roomsBooked ? { rooms_booked_at: new Date().toISOString() } : {}),
-    ...(archived?.ok
-      ? { signed_pdf_bucket: archived.bucket, signed_pdf_path: archived.path }
-      : {}),
-  });
+  const updated = await updateContractRow(
+    row.id,
+    signedRunResultPatch(stillPending, outcomes, archived, new Date().toISOString()),
+  );
 
-  // A run is the signature, the first payment (the rooms step's first try),
-  // or a retry of steps that failed earlier.
-  const paymentRun =
-    !firstRun &&
-    steps.includes("reservations") &&
-    !parseSignedContractSteps(row.signed_actions_pending).includes("reservations");
-  const markedBy = row.pay_by_check_by ? ` by ${row.pay_by_check_by}` : "";
-  const paidHow =
-    row.pay_by_check_at && row.pandadoc_status !== "document.paid"
-      ? row.manual_payment_kind === "first_payment"
-        ? `first payment of a PandaDoc payment plan marked received${markedBy}`
-        : `marked as paying by check${markedBy}`
-      : "paid in PandaDoc";
-
+  const run = describeSignedRun(row, steps, outcomes, stillPending);
   await logIntegrationEvent({
     direction: "PANDADOC_TO_PORTAL",
-    eventType: firstRun
-      ? "contract_signed"
-      : paymentRun
-        ? "contract_paid"
-        : "contract_signed_retry",
+    eventType: run.eventType,
     ghlLocationId: event?.ghl_location_id ?? null,
     portalEventId: row.event_id,
-    status: stillPending.length > 0 ? "warning" : "success",
-    message: firstRun
-      ? stillPending.length > 0
-        ? "Contract signed; some follow-up steps failed and will be retried automatically."
-        : roomsBooked
-          ? `Contract signed and ${paidHow}: rooms booked, GHL opportunity moved to Booked, PDF archived.`
-          : "Contract signed: GHL opportunity moved to Booked, PDF archived. Rooms stay held until the first payment."
-      : paymentRun
-        ? roomsBooked
-          ? `Contract ${paidHow}: the event's held rooms are now booked${
-              outcomes.ghl_stage && !outcomes.ghl_stage.startsWith("error")
-                ? " and the GHL opportunity is in Booked"
-                : stillPending.includes("ghl_stage")
-                  ? "; moving the GHL opportunity to Booked failed and will be retried"
-                  : ""
-            }.`
-          : `Contract ${paidHow}; booking the event's rooms failed and will be retried automatically.`
-        : stillPending.length > 0
-          ? "Retried the signed-contract steps that failed earlier; some still need another try."
-          : "Signed-contract steps that failed earlier have now finished.",
+    status: run.status,
+    message: run.message,
     details: {
       contract_id: row.id,
       pandadoc_document_id: row.pandadoc_document_id,
@@ -1747,35 +1599,18 @@ export async function markContractPayingByCheck(
   if (!row || row.event_id !== eventId) {
     return { ok: false, error: "Contract not found." };
   }
-  if (row.status !== "completed") {
-    return {
-      ok: false,
-      error:
-        kind === "first_payment"
-          ? "Only a signed contract can have its first payment marked."
-          : "Only a signed contract can be marked as paying by check.",
-    };
-  }
-  if (row.pandadoc_status === "document.paid") {
-    return { ok: false, error: "PandaDoc already shows this contract as paid." };
-  }
-
   // A fresh click books whatever rooms are held now and puts the
-  // opportunity back in Booked, even if both happened before: rooms saved
-  // after signing come back held, and a saved room or a sent proposal can
-  // have moved the opportunity off Booked since. (Contracts signed before
-  // rooms waited for payment were all stamped rooms_booked_at, so without
-  // this the click did nothing for them.)
-  let updated = row.pay_by_check_at
-    ? row.manual_payment_kind === kind
-      ? row
-      : await updateContractRow(row.id, { manual_payment_kind: kind })
-    : await updateContractRow(row.id, {
-        pay_by_check_at: new Date().toISOString(),
-        pay_by_check_by: markedBy,
-        manual_payment_kind: kind,
-        rooms_booked_at: null,
-      });
+  // opportunity back in Booked (manualPaymentDecision).
+  const decision = manualPaymentDecision(
+    row,
+    kind,
+    markedBy,
+    new Date().toISOString(),
+  );
+  if (!decision.ok) return decision;
+  let updated = decision.patch
+    ? await updateContractRow(row.id, decision.patch)
+    : row;
   if (signedStepsToRun(updated).length > 0) {
     try {
       updated = await applySignedContractActions(updated);
@@ -1805,22 +1640,9 @@ export async function clearContractPayingByCheck(
   }
 
   let updated = row;
-  if (row.pay_by_check_at) {
-    const paidInPandaDoc = row.pandadoc_status === "document.paid";
-    updated = await updateContractRow(row.id, {
-      pay_by_check_at: null,
-      pay_by_check_by: null,
-      manual_payment_kind: null,
-      ...(paidInPandaDoc
-        ? {}
-        : {
-            rooms_booked_at: null,
-            // Not paid any more, so a failed rooms step isn't owed either.
-            signed_actions_pending: parseSignedContractSteps(
-              row.signed_actions_pending,
-            ).filter((step) => step !== "reservations"),
-          }),
-    });
+  const clearPatch = clearManualPaymentPatch(row);
+  if (clearPatch) {
+    updated = await updateContractRow(row.id, clearPatch);
     await logIntegrationEvent({
       direction: "PANDADOC_TO_PORTAL",
       eventType: "contract_pay_by_check_cleared",
