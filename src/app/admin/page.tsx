@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { after } from "next/server";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { AdminStatCard } from "@/components/admin/admin-stat-card";
@@ -37,7 +38,7 @@ import {
 import { getUserRole } from "@/lib/admin/users";
 import {
   listStaleFollowUpPauses,
-  reconcileFollowUpPauses,
+  reconcileFollowUpPausesInBackground,
   STALE_PAUSE_DAYS,
   type StaleFollowUpPause,
 } from "@/lib/ghl/follow-up-pauses";
@@ -140,9 +141,11 @@ export default async function AdminDashboardPage({
   const filters = scoped ? { ...parsedFilters, coordinator: null } : parsedFilters;
   const isMine = (event: AdminEventListItem) =>
     !scoped || (me !== null && isCurrentCoordinatorsEvent(event, me));
-  // Pauses whose deal booked or died inside GHL get lifted before the list
-  // is read, so nobody is nagged about a contact who no longer needs it.
-  await reconcileFollowUpPauses();
+  // Pauses whose deal booked or died inside GHL get lifted after the page
+  // is sent (one pipeline sweep, at most every few minutes), so the "check
+  // in" list is current from the next view on without the Dashboard
+  // waiting on GHL.
+  after(() => reconcileFollowUpPausesInBackground());
   const [metrics, allUpcomingEvents, allVendorSubmissions, allRecentlySigned, allStalePauses] =
     await Promise.all([
       getAdminDashboardMetrics(scoped ? me : null),
