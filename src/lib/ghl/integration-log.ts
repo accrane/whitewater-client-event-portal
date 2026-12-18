@@ -55,4 +55,31 @@ export async function logIntegrationEvent({
   if (error) {
     console.error("Failed writing integration log", error.message);
   }
+
+  if (status === "error") {
+    await reportIntegrationError({ direction, eventType, portalEventId, message });
+  }
+}
+
+// Background syncs (GHL, PandaDoc, Mailgun) log failures here instead of
+// throwing, so nobody sees them unless they open System. Send each one to
+// Sentry as well. Details are left out: they can hold client contact data.
+async function reportIntegrationError(args: {
+  direction: IntegrationDirection;
+  eventType: string;
+  portalEventId?: string | null;
+  message: string;
+}) {
+  if (!process.env.SENTRY_DSN && !process.env.NEXT_PUBLIC_SENTRY_DSN) return;
+  try {
+    const Sentry = await import("@sentry/nextjs");
+    Sentry.captureMessage(`${args.eventType}: ${args.message}`, {
+      level: "error",
+      tags: { source: "integration_log", event_type: args.eventType, direction: args.direction },
+      extra: { portalEventId: args.portalEventId ?? null },
+      fingerprint: ["integration_log", args.eventType],
+    });
+  } catch (reportError) {
+    console.error("Failed reporting integration error to Sentry", reportError);
+  }
 }

@@ -18,6 +18,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - **Never call GoHighLevel once per card or row at view time.** The pipeline holds 140–250 open opportunities at peak. Batch, cache, or move the work to `after()`.
 - **External calls go through `vendorFetch`** (`src/lib/http/vendor-fetch.ts`), which applies timeouts and safe retries.
 - **HTML from users or vendors is sanitized** (`src/lib/html`) before it is stored and again before it is rendered.
+- **Errors go to Sentry** (off until `NEXT_PUBLIC_SENTRY_DSN` is set). Never put client contact data or portal tokens in error messages or Sentry tags; `src/lib/observability/sentry-scrub.ts` strips `/e/<token>`, but don't rely on it.
 - **Webhook secrets are compared in constant time** (`webhookSecretMatches`, `timingSafeEqual`).
 
 # Needs Austin's approval first

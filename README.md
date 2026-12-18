@@ -14,6 +14,7 @@ The group sales portal for the U.S. National Whitewater Center, live at
 | Mailgun | The portal's own emails (password reset, coordinator notices) |
 | Salesforce | Read-only archive of past bookings, imported once |
 | Vercel | Hosting; every push to `main` deploys production |
+| Sentry | Error tracking: server, browser and background-sync failures (off until `NEXT_PUBLIC_SENTRY_DSN` is set) |
 
 ## Getting started
 
