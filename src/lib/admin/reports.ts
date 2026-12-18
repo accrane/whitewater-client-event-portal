@@ -6,6 +6,7 @@ import {
 } from "date-fns";
 
 import { parseGhlSnapshot } from "@/lib/admin/events";
+import { selectAllRows } from "@/lib/supabase/select-all";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 
@@ -90,45 +91,58 @@ export async function getAdminReportData(
 ): Promise<AdminReportData> {
   const supabase = createServiceRoleSupabaseClient();
 
-  const [eventsResult, checklistResult, reservationsResult, roomsResult] =
+  // Every row, a page at a time: Supabase caps a single request at 1,000
+  // rows, which would quietly undercount once the portal passes that.
+  const loadAll = <T,>(label: string, fetchPage: Parameters<typeof selectAllRows<T>>[0]) =>
+    selectAllRows<T>(fetchPage).catch((error: Error) => {
+      throw new Error(`Unable to load report ${label}: ${error.message}`);
+    });
+  const [eventRows, checklistRows, reservationRows, roomsResult] =
     await Promise.all([
-      supabase
-        .from("events")
-        .select(
-          "id, status, launched_at, first_viewed_at, view_count, ghl_snapshot",
-        )
-        .limit(2000),
-      supabase.from("event_checklist_sections").select("event_id, status"),
-      supabase
-        .from("reservations")
-        .select("room_id, status, start_datetime")
-        .limit(5000),
+      loadAll<
+        Pick<
+          EventRow,
+          "id" | "status" | "launched_at" | "first_viewed_at" | "view_count" | "ghl_snapshot"
+        >
+      >("events", (from, to) =>
+        supabase
+          .from("events")
+          .select(
+            "id, status, launched_at, first_viewed_at, view_count, ghl_snapshot",
+          )
+          .order("id")
+          .range(from, to),
+      ),
+      loadAll<Pick<ChecklistSectionRow, "event_id" | "status">>(
+        "checklist sections",
+        (from, to) =>
+          supabase
+            .from("event_checklist_sections")
+            .select("event_id, status")
+            .order("id")
+            .range(from, to),
+      ),
+      loadAll<Pick<ReservationRow, "room_id" | "status" | "start_datetime">>(
+        "reservations",
+        (from, to) => {
+          // The date window is applied here too, so a long history doesn't
+          // have to be read to report on one month.
+          let query = supabase
+            .from("reservations")
+            .select("room_id, status, start_datetime");
+          if (range.start) query = query.gte("start_datetime", range.start.toISOString());
+          if (range.end) query = query.lt("start_datetime", range.end.toISOString());
+          return query.order("id").range(from, to);
+        },
+      ),
       supabase.from("rooms").select("id, name"),
     ]);
 
-  if (eventsResult.error) {
-    throw new Error(`Unable to load report events: ${eventsResult.error.message}`);
-  }
-  if (checklistResult.error) {
-    throw new Error(
-      `Unable to load report checklist sections: ${checklistResult.error.message}`,
-    );
-  }
-  if (reservationsResult.error) {
-    throw new Error(
-      `Unable to load report reservations: ${reservationsResult.error.message}`,
-    );
-  }
   if (roomsResult.error) {
     throw new Error(`Unable to load report rooms: ${roomsResult.error.message}`);
   }
 
-  const allEvents = (
-    (eventsResult.data ?? []) as Pick<
-      EventRow,
-      "id" | "status" | "launched_at" | "first_viewed_at" | "view_count" | "ghl_snapshot"
-    >[]
-  ).map(mapReportEvent);
+  const allEvents = eventRows.map(mapReportEvent);
 
   const undatedCount = allEvents.filter((event) => !event.eventDate).length;
   const events = allEvents.filter((event) => inRange(event.eventDate, range));
@@ -139,12 +153,9 @@ export async function getAdminReportData(
   const totalValue = sum(withValue.map((event) => event.value ?? 0));
   const totalGuests = sum(withGuests.map((event) => event.numberOfGuests ?? 0));
 
-  const checklistSections = (
-    (checklistResult.data ?? []) as Pick<
-      ChecklistSectionRow,
-      "event_id" | "status"
-    >[]
-  ).filter((row) => eventIds.has(row.event_id));
+  const checklistSections = checklistRows.filter((row) =>
+    eventIds.has(row.event_id),
+  );
 
   const roomNames = new Map(
     ((roomsResult.data ?? []) as Pick<RoomRow, "id" | "name">[]).map((room) => [
@@ -152,12 +163,9 @@ export async function getAdminReportData(
       room.name,
     ]),
   );
-  const reservations = (
-    (reservationsResult.data ?? []) as Pick<
-      ReservationRow,
-      "room_id" | "status" | "start_datetime"
-    >[]
-  ).filter((row) => inRange(new Date(row.start_datetime), range));
+  const reservations = reservationRows.filter((row) =>
+    inRange(new Date(row.start_datetime), range),
+  );
 
   const launched = events.filter(
     (event) => event.status !== "draft" || event.launchedAt,
