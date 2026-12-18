@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import type {
   Room,
   Reservation,
@@ -11,6 +11,15 @@ import type {
 import { api } from "./api";
 import { getWeekRange, getDayRange } from "./utils";
 
+// Two kinds of data, loaded on different schedules:
+// - Reference data (rooms, linkable portal events, GHL coordinators) loads
+//   once when the calendar opens. Portal events and coordinators come from
+//   GoHighLevel, so paging weeks or changing filters never refetches them.
+//   After a save, rooms and portal events reload (a new room or event may
+//   have appeared); the coordinator list stays as loaded.
+// - Reservations reload for every week/day/filter change. Each load carries
+//   a sequence number and an AbortController, so a slow response for an
+//   older week can never overwrite the week now on screen.
 export function useCalendarData() {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [reservations, setReservations] = useState<Reservation[]>([]);
@@ -25,55 +34,86 @@ export function useCalendarData() {
     statusFilter: "all",
   });
 
-  const fetchData = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
+  const sequence = useRef(0);
+  const inFlight = useRef<AbortController | null>(null);
+  const referenceLoaded = useRef(false);
 
-      const range =
-        calendarState.viewMode === "week"
-          ? getWeekRange(calendarState.currentDate)
-          : getDayRange(calendarState.currentDate);
+  const loadReservations = useCallback(
+    async (options: { reloadReference?: boolean } = {}) => {
+      inFlight.current?.abort();
+      const controller = new AbortController();
+      inFlight.current = controller;
+      const requestId = ++sequence.current;
+      const isCurrent = () =>
+        requestId === sequence.current && !controller.signal.aborted;
 
-      const [roomsData, reservationsData, portalEventsData, ghlUsersData] =
-        await Promise.all([
-          api.rooms.list(),
-          api.reservations.list({
-            start: range.start.toISOString(),
-            end: range.end.toISOString(),
-            ...(calendarState.selectedRoomId
-              ? { room_id: calendarState.selectedRoomId }
-              : {}),
-            ...(calendarState.statusFilter !== "all"
-              ? { status: calendarState.statusFilter }
-              : {}),
-          }),
-          api.portalEvents.list(),
-          api.ghlUsers.list(),
-        ]);
+      try {
+        setLoading(true);
+        setError(null);
 
-      setRooms(roomsData);
-      setReservations(reservationsData);
-      setPortalEvents(portalEventsData);
-      setGhlUsers(ghlUsersData);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load data");
-    } finally {
-      setLoading(false);
-    }
-  }, [
-    calendarState.currentDate,
-    calendarState.viewMode,
-    calendarState.selectedRoomId,
-    calendarState.statusFilter,
-  ]);
+        const range =
+          calendarState.viewMode === "week"
+            ? getWeekRange(calendarState.currentDate)
+            : getDayRange(calendarState.currentDate);
+
+        const firstLoad = !referenceLoaded.current;
+        const reloadReference = firstLoad || options.reloadReference === true;
+
+        const [reservationsData, roomsData, portalEventsData, ghlUsersData] =
+          await Promise.all([
+            api.reservations.list(
+              {
+                start: range.start.toISOString(),
+                end: range.end.toISOString(),
+                ...(calendarState.selectedRoomId
+                  ? { room_id: calendarState.selectedRoomId }
+                  : {}),
+                ...(calendarState.statusFilter !== "all"
+                  ? { status: calendarState.statusFilter }
+                  : {}),
+              },
+              controller.signal,
+            ),
+            reloadReference ? api.rooms.list(controller.signal) : null,
+            reloadReference ? api.portalEvents.list(controller.signal) : null,
+            firstLoad ? api.ghlUsers.list(controller.signal) : null,
+          ]);
+
+        if (!isCurrent()) return;
+        setReservations(reservationsData);
+        if (roomsData) setRooms(roomsData);
+        if (portalEventsData) setPortalEvents(portalEventsData);
+        if (ghlUsersData) setGhlUsers(ghlUsersData);
+        referenceLoaded.current = true;
+      } catch (err) {
+        if (!isCurrent()) return;
+        setError(err instanceof Error ? err.message : "Failed to load data");
+      } finally {
+        if (requestId === sequence.current) setLoading(false);
+      }
+    },
+    [
+      calendarState.currentDate,
+      calendarState.viewMode,
+      calendarState.selectedRoomId,
+      calendarState.statusFilter,
+    ],
+  );
 
   useEffect(() => {
     // Deferred so state updates happen in the fetch callback rather than
     // synchronously in the effect body; also debounces rapid week/day paging.
-    const id = setTimeout(fetchData, 0);
+    const id = setTimeout(() => void loadReservations(), 0);
     return () => clearTimeout(id);
-  }, [fetchData]);
+  }, [loadReservations]);
+
+  useEffect(() => () => inFlight.current?.abort(), []);
+
+  // After a save: reservations plus rooms and portal events.
+  const refetch = useCallback(
+    () => loadReservations({ reloadReference: true }),
+    [loadReservations],
+  );
 
   return {
     rooms,
@@ -84,6 +124,6 @@ export function useCalendarData() {
     error,
     calendarState,
     setCalendarState,
-    refetch: fetchData,
+    refetch,
   };
 }

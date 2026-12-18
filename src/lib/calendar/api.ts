@@ -26,7 +26,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
 
 export const api = {
   rooms: {
-    list: () => request<Room[]>("/rooms"),
+    list: (signal?: AbortSignal) => request<Room[]>("/rooms", { signal }),
     create: (data: RoomFormData) =>
       request<Room>("/rooms", {
         method: "POST",
@@ -34,10 +34,12 @@ export const api = {
       }),
   },
   portalEvents: {
-    list: () => request<PortalEventOption[]>("/portal-events"),
+    list: (signal?: AbortSignal) =>
+      request<PortalEventOption[]>("/portal-events", { signal }),
   },
   ghlUsers: {
-    list: () => request<GhlUserOption[]>("/ghl-users"),
+    list: (signal?: AbortSignal) =>
+      request<GhlUserOption[]>("/ghl-users", { signal }),
   },
   coordinatorAssignment: {
     set: (event_id: string, ghl_user_id: string) =>
@@ -47,19 +49,22 @@ export const api = {
       }),
   },
   reservations: {
-    list: (params?: {
-      start?: string;
-      end?: string;
-      room_id?: string;
-      status?: string;
-    }) => {
+    list: (
+      params?: {
+        start?: string;
+        end?: string;
+        room_id?: string;
+        status?: string;
+      },
+      signal?: AbortSignal,
+    ) => {
       const qs = params
         ? "?" +
           new URLSearchParams(
             Object.entries(params).filter(([, v]) => v) as [string, string][],
           ).toString()
         : "";
-      return request<Reservation[]>(`/reservations${qs}`);
+      return request<Reservation[]>(`/reservations${qs}`, { signal });
     },
     create: (data: ReservationFormData) =>
       request<Reservation>("/reservations", {
