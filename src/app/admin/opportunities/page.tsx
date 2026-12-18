@@ -1,5 +1,6 @@
-import { format, subMonths } from "date-fns";
+import { format } from "date-fns";
 import Link from "next/link";
+import { after } from "next/server";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { ContactBadgesProvider } from "@/components/admin/contact-badges";
@@ -33,6 +34,7 @@ import {
 import { getContactsWithNewReplies } from "@/lib/ghl/replies";
 import {
   fetchConfiguredPipeline,
+  listWonOpportunities,
   searchPipelineOpportunities,
   type GhlPipelineOpportunity,
   describePipelineProblem,
@@ -44,6 +46,13 @@ import {
 } from "@/lib/admin/coordinator-colors";
 import { stageMoveNotice } from "@/lib/ghl/stage-move";
 import { resolveViewScope } from "@/lib/admin/current-coordinator";
+import {
+  DEFAULT_WON_RANGE,
+  filterWonRows,
+  resolveWonRange,
+  WON_QUICK_RANGES,
+  WON_ROWS_PER_VIEW,
+} from "@/lib/admin/won-range";
 import { requireStaffUser } from "@/lib/admin/session";
 
 import {
@@ -51,12 +60,6 @@ import {
   type BoardCoordinator,
   type BoardStage,
 } from "./pipeline-board";
-
-// Accept only YYYY-MM-DD values from the query string; anything else is
-// treated as unset.
-function parseDateParam(value: string | undefined): string | null {
-  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
-}
 
 const currency = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -67,13 +70,6 @@ const currency = new Intl.NumberFormat("en-US", {
 function formatEventDate(date: string | null): string {
   return date ? format(new Date(`${date}T00:00:00`), "MMM d, yyyy") : "—";
 }
-
-// Quick ranges are "events in the past N months"; a custom from/to wins over
-// a preset when both are present.
-const QUICK_RANGES = [
-  { key: "6m", label: "Past 6 months", months: 6 },
-  { key: "1y", label: "Past year", months: 12 },
-] as const;
 
 // What each pipeline stage means for a coordinator: what already happened
 // (much of it automatic) and what to do next. Keyed by the stage's name in
@@ -143,6 +139,7 @@ type AdminOpportunitiesPageProps = {
     min_guests?: string;
     max_guests?: string;
     type?: string;
+    show?: string;
   }>;
 };
 
@@ -218,13 +215,7 @@ export default async function AdminOpportunitiesPage({
           viewer={viewer}
         />
       ) : (
-        <WonView
-          from={parseDateParam(params.from)}
-          rangeKey={params.range}
-          showValues={isAdmin}
-          to={parseDateParam(params.to)}
-          viewer={viewer}
-        />
+        <WonView params={params} showValues={isAdmin} viewer={viewer} />
       )}
     </AdminShell>
   );
@@ -271,14 +262,17 @@ async function PipelineView({
   stageParam: string | undefined;
   viewer: OpportunityViewer;
 }) {
-  // The conversation sync rides along: it records who wrote last in every
-  // conversation that changed since the last view (one GHL request, most
-  // views) and never throws.
+  // Two waves: what GHL says is open (the pipeline and users are cached
+  // for a few minutes), then everything keyed by those cards, at once.
+  // The conversation sync runs after the page is sent: it records who wrote
+  // last in every conversation that changed since the last view (one GHL
+  // request, most views), so a reply that just arrived shows on the next
+  // view. It never throws.
+  after(() => syncConversationActivity());
   const [pipeline, allOpportunities, ghlUsers] = await Promise.all([
     fetchConfiguredPipeline(),
     searchPipelineOpportunities("open"),
     listGhlUsers(),
-    syncConversationActivity(),
   ]);
   // Scoped before anything is counted, so stage counts, new-reply dots and
   // the legend only ever reflect what this user may see.
@@ -343,8 +337,22 @@ async function PipelineView({
     .filter((id): id is string => Boolean(id));
   // Do Not Disturb is the one live GHL read here: one contact search per 100
   // cards on screen (fetchContactsDnd), so the badge is current.
-  const [badges, pauses, eventFlags, newReplyContactIds, conversations, dnd] =
-    await Promise.all([
+  // Filter dropdowns offer only what the pipeline holds: coordinators with
+  // an open opportunity (not every GHL user) and the Inquiry Types in use.
+  const assignedIds = new Set(
+    opportunities
+      .map((opportunity) => opportunity.assignedTo)
+      .filter((id): id is string => Boolean(id)),
+  );
+  const [
+    badges,
+    pauses,
+    eventFlags,
+    newReplyContactIds,
+    conversations,
+    dnd,
+    coordinatorColors,
+  ] = await Promise.all([
       getStoredContactBadges(visibleContactIds),
       getActiveFollowUpPauses(visibleContactIds),
       getEventFlagsByOpportunityIds(
@@ -353,6 +361,13 @@ async function PipelineView({
       getContactsWithNewReplies(allContactIds),
       readConversationActivity(allContactIds),
       fetchContactsDnd(visibleContactIds),
+      // Every coordinator has a color of their own, kept from view to view.
+      // GHL's coordinator list goes first so first-time colors follow it,
+      // the same order the Coordinator Assignments calendar uses.
+      getCoordinatorColors([
+        ...ghlUsers.filter((user) => user.role === "user").map((user) => user.id),
+        ...assignedIds,
+      ]),
     ]);
   scheduleConversationChecks(visibleContactIds, allContactIds, conversations);
 
@@ -423,20 +438,6 @@ async function PipelineView({
     })),
   }));
 
-  // Filter dropdowns offer only what the pipeline holds: coordinators with
-  // an open opportunity (not every GHL user) and the Inquiry Types in use.
-  const assignedIds = new Set(
-    opportunities
-      .map((opportunity) => opportunity.assignedTo)
-      .filter((id): id is string => Boolean(id)),
-  );
-  // Every coordinator has a color of their own, kept from view to view.
-  // GHL's coordinator list goes first so first-time colors follow it, the
-  // same order the Coordinator Assignments calendar uses.
-  const coordinatorColors = await getCoordinatorColors([
-    ...ghlUsers.filter((user) => user.role === "user").map((user) => user.id),
-    ...assignedIds,
-  ]);
   const coordinators: BoardCoordinator[] = ghlUsers
     .filter((user) => assignedIds.has(user.id))
     .map((user) => ({
@@ -487,51 +488,36 @@ async function PipelineView({
 }
 
 // Won opportunities as a contact list, filterable by when the event happened
-// (Date of Interest).
+// (Date of Interest). Opens on the past year; "All time" is one click away.
+// The list comes from a five-minute cache of up to 3,000 won opportunities
+// (listWonOpportunities), and draws WON_ROWS_PER_VIEW rows before a
+// "Show all" link.
 async function WonView({
-  from,
-  rangeKey,
+  params,
   showValues,
-  to,
   viewer,
 }: {
-  from: string | null;
-  rangeKey: string | undefined;
+  params: { range?: string; from?: string; to?: string; show?: string };
   showValues: boolean;
-  to: string | null;
   viewer: OpportunityViewer;
 }) {
-  const hasCustomRange = Boolean(from || to);
-  const quickRange = hasCustomRange
-    ? undefined
-    : QUICK_RANGES.find((range) => range.key === rangeKey);
+  const range = resolveWonRange(params, venueDay(new Date()));
+  const hasCustomRange = range.quickKey === null;
+  const { from, to } = range;
+  const filtering = Boolean(from || to);
 
-  const effectiveFrom =
-    from ??
-    (quickRange
-      ? format(subMonths(new Date(), quickRange.months), "yyyy-MM-dd")
-      : null);
-  const effectiveTo = to;
-  const filtering = Boolean(effectiveFrom || effectiveTo);
-
-  const won = opportunitiesVisibleTo(await searchPipelineOpportunities("won"), viewer);
-
-  const filtered = won.filter((opportunity) => {
-    if (!filtering) return true;
-    // Range filters compare against the event date; without one recorded the
-    // row can't match a date filter.
-    if (!opportunity.eventDate) return false;
-    if (effectiveFrom && opportunity.eventDate < effectiveFrom) return false;
-    if (effectiveTo && opportunity.eventDate > effectiveTo) return false;
-    return true;
-  });
-
-  // Most recent events first; rows with no recorded date sink to the end.
-  const rows = [...filtered].sort((a, b) => {
-    if (!a.eventDate) return b.eventDate ? 1 : 0;
-    if (!b.eventDate) return -1;
-    return b.eventDate < a.eventDate ? -1 : b.eventDate > a.eventDate ? 1 : 0;
-  });
+  const list = await listWonOpportunities();
+  const won = opportunitiesVisibleTo(list?.rows ?? [], viewer);
+  const rows = filterWonRows(won, range);
+  const showAll = params.show === "all";
+  const shownRows = showAll ? rows : rows.slice(0, WON_ROWS_PER_VIEW);
+  const showAllHref = `/admin/opportunities?${new URLSearchParams({
+    tab: "won",
+    ...(hasCustomRange
+      ? { ...(from ? { from } : {}), ...(to ? { to } : {}) }
+      : { range: range.quickKey ?? DEFAULT_WON_RANGE }),
+    show: "all",
+  }).toString()}`;
 
   return (
     <>
@@ -541,19 +527,19 @@ async function WonView({
           className="flex gap-1 rounded-lg bg-slate-100 p-1"
           role="group"
         >
-          <QuickRangeLink
-            active={!quickRange && !hasCustomRange}
-            href="/admin/opportunities?tab=won"
-            label="All time"
-          />
-          {QUICK_RANGES.map((range) => (
+          {WON_QUICK_RANGES.map((quick) => (
             <QuickRangeLink
-              active={quickRange?.key === range.key}
-              href={`/admin/opportunities?tab=won&range=${range.key}`}
-              key={range.key}
-              label={range.label}
+              active={range.quickKey === quick.key}
+              href={`/admin/opportunities?tab=won&range=${quick.key}`}
+              key={quick.key}
+              label={quick.label}
             />
           ))}
+          <QuickRangeLink
+            active={range.quickKey === "all"}
+            href="/admin/opportunities?tab=won&range=all"
+            label="All time"
+          />
         </div>
         <form className="flex flex-wrap items-end gap-3" method="get">
           <input name="tab" type="hidden" value="won" />
@@ -561,7 +547,7 @@ async function WonView({
             Event date from
             <input
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-800"
-              defaultValue={from ?? ""}
+              defaultValue={hasCustomRange ? (from ?? "") : ""}
               name="from"
               type="date"
             />
@@ -570,7 +556,7 @@ async function WonView({
             Event date to
             <input
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal text-slate-800"
-              defaultValue={to ?? ""}
+              defaultValue={hasCustomRange ? (to ?? "") : ""}
               name="to"
               type="date"
             />
@@ -584,10 +570,24 @@ async function WonView({
         </form>
         <p className="w-full text-xs text-slate-500 sm:ml-auto sm:w-auto">
           {filtering
-            ? `Showing events ${effectiveFrom ? `from ${formatEventDate(effectiveFrom)}` : ""}${effectiveFrom && effectiveTo ? " " : ""}${effectiveTo ? `through ${formatEventDate(effectiveTo)}` : ""}.`
+            ? `Showing events ${from ? `from ${formatEventDate(from)}` : ""}${from && to ? " " : ""}${to ? `through ${formatEventDate(to)}` : ""}.`
             : "Showing every won opportunity."}
+          {list ? ` Updated from GoHighLevel every few minutes.` : ""}
         </p>
       </div>
+
+      {list === null ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Won opportunities could not be loaded from GoHighLevel just now. Reload the page to try again.
+        </p>
+      ) : list.truncated ? (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          GoHighLevel holds more than {list.rows.length.toLocaleString("en-US")} won
+          opportunities; only the first {list.rows.length.toLocaleString("en-US")} it
+          returned are listed, so some events may be missing here. GoHighLevel itself
+          has the full list.
+        </p>
+      ) : null}
 
       {rows.length === 0 ? (
         <EmptyState
@@ -612,7 +612,7 @@ async function WonView({
               </tr>
             </thead>
             <tbody>
-              {rows.map((opportunity) => (
+              {shownRows.map((opportunity) => (
                 <tr
                   className="border-b border-slate-100 last:border-b-0"
                   key={opportunity.id}
@@ -649,6 +649,14 @@ async function WonView({
               ))}
             </tbody>
           </table>
+          {shownRows.length < rows.length ? (
+            <div className="border-t border-slate-100 px-4 py-3 text-sm text-slate-600">
+              Showing {shownRows.length} of {rows.length}.{" "}
+              <Link className="font-semibold text-slate-950 underline" href={showAllHref}>
+                Show all
+              </Link>
+            </div>
+          ) : null}
         </div>
       )}
     </>

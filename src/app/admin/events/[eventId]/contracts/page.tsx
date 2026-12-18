@@ -2,14 +2,13 @@ import { notFound } from "next/navigation";
 
 import { AdminShell } from "@/components/admin/admin-shell";
 import { EventTabs } from "@/components/admin/event-tabs";
+import { EventVendorRefresh } from "@/components/admin/event-vendor-refresh";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   getContractTemplateOptions,
   listEventContracts,
-  syncEventContracts,
 } from "@/lib/admin/contracts";
 import { getAdminEventById } from "@/lib/admin/events";
-import { syncEventFromGhl } from "@/lib/ghl/event-sync";
 import { getUserRole } from "@/lib/admin/users";
 import { formatEventDayHeading } from "@/lib/dates";
 import { eventDayList } from "@/lib/dates/event-dates";
@@ -26,8 +25,9 @@ type AdminContractsPageProps = {
 
 // Contracts tab: every PandaDoc contract ever sent for the event (status,
 // totals, links, archived PDF) plus the form to create the next one.
-// Open contracts are refreshed from PandaDoc on load, like GHL data on the
-// event page.
+// Rendered from the database; open contracts (and the GHL snapshot the
+// contract tokens use) are refreshed from PandaDoc and GHL once the page is
+// showing (<EventVendorRefresh>), like the event page.
 export default async function AdminContractsPage({
   params,
 }: AdminContractsPageProps) {
@@ -63,10 +63,6 @@ export default async function AdminContractsPage({
     );
   }
 
-  // The GHL refresh keeps the snapshot current for the contract tokens
-  // (company name, contact, date) when this tab is opened directly.
-  await Promise.all([syncEventFromGhl(eventId), syncEventContracts(eventId)]);
-
   const [allContracts, templateOptions] = await Promise.all([
     listEventContracts(eventId, { withSignedUrls: true }),
     getContractTemplateOptions(),
@@ -100,6 +96,7 @@ export default async function AdminContractsPage({
       title={event.eventName}
       userEmail={user.email}
     >
+      <EventVendorRefresh eventId={eventId} />
       <ContractsManager
         contacts={{
           name: event.contactName,

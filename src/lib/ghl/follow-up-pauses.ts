@@ -1,10 +1,16 @@
 import { appConfig } from "@/lib/env";
-import { getGhlApiHeaders, ghlFetch } from "@/lib/ghl/client";
 import { setContactTag } from "@/lib/ghl/contact-tags";
+import {
+  opportunityResumeReason,
+  planPauseReconcile,
+} from "@/lib/ghl/follow-up-pause-rules";
 import { logIntegrationEvent } from "@/lib/ghl/integration-log";
-import { listGhlUsers } from "@/lib/ghl/location-data";
+import { fetchOpportunity, listGhlUsers } from "@/lib/ghl/location-data";
 import { createContactNote } from "@/lib/ghl/notes";
-import { fetchConfiguredPipeline } from "@/lib/ghl/opportunities";
+import {
+  fetchConfiguredPipeline,
+  searchPipelineOpportunityPages,
+} from "@/lib/ghl/opportunities";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import type { Database } from "@/types/database";
 
@@ -255,13 +261,36 @@ export async function resumeFollowUpsForEvent(
 }
 
 // Deals that book or die inside GHL (no portal action) still need their
-// pause lifted. This checks each active pause's opportunity against GHL —
-// a handful of calls, since pauses are rare — and resumes the ones whose
-// opportunity is won, lost, or sitting in the Booked/Lost stage. Returns
-// how many were lifted. GHL workflows on those stages are the other
-// backstop (see the manual's GHL checklist).
+// pause lifted. One sweep of the pipeline's open opportunities (the board's
+// own search, 1-3 GHL pages) settles every pause at once: an open deal in
+// the Booked or Lost stage is lifted straight away, and a paused deal that
+// is no longer open gets one look-up (up to `limit`, in random order so a
+// deal GHL can't find never starves the others) to say whether it was won
+// or lost. Returns how many were lifted. Never throws. The Dashboard runs
+// it after the page is sent, at most every RECONCILE_INTERVAL_MS per
+// server instance. GHL workflows on those stages are the other backstop
+// (see the manual's GHL checklist).
+const RECONCILE_INTERVAL_MS = 5 * 60 * 1000;
+let lastReconcileAt = 0;
+
+export async function reconcileFollowUpPausesInBackground(): Promise<void> {
+  const now = Date.now();
+  if (now - lastReconcileAt < RECONCILE_INTERVAL_MS) return;
+  lastReconcileAt = now;
+  await reconcileFollowUpPauses();
+}
+
 export async function reconcileFollowUpPauses(limit = 25): Promise<number> {
-  const { accessToken, apiBaseUrl, bookedStageId } = appConfig.ghl;
+  try {
+    return await reconcileFollowUpPausesOrThrow(limit);
+  } catch (error) {
+    console.error("Follow-up pause reconcile failed", error);
+    return 0;
+  }
+}
+
+async function reconcileFollowUpPausesOrThrow(limit: number): Promise<number> {
+  const { accessToken, bookedStageId } = appConfig.ghl;
   if (!accessToken) return 0;
 
   const active = (await listActiveFollowUpPauses()).filter(
@@ -269,37 +298,40 @@ export async function reconcileFollowUpPauses(limit = 25): Promise<number> {
   );
   if (active.length === 0) return 0;
 
-  const pipeline = await fetchConfiguredPipeline();
-  const lostStageId =
-    pipeline?.stages.find((stage) => stage.name.trim().toLowerCase() === "lost")
-      ?.id ?? null;
+  const [pipeline, sweep] = await Promise.all([
+    fetchConfiguredPipeline(),
+    searchPipelineOpportunityPages("open"),
+  ]);
+  const stages = {
+    bookedStageId: bookedStageId ?? null,
+    lostStageId:
+      pipeline?.stages.find((stage) => stage.name.trim().toLowerCase() === "lost")
+        ?.id ?? null,
+  };
+  const open = new Map(
+    sweep.opportunities.map((opportunity) => [
+      opportunity.id,
+      { pipelineStageId: opportunity.pipelineStageId },
+    ]),
+  );
+  const plan = planPauseReconcile(active, open, {
+    ...stages,
+    sweepComplete: !sweep.failed && !sweep.truncated,
+  });
+
+  const toResume: { pause: FollowUpPause; reason: ResumeReason }[] = [
+    ...plan.resume,
+  ];
+  for (const pause of shuffle(plan.lookUp).slice(0, limit)) {
+    const opportunity = await fetchOpportunity(pause.ghlOpportunityId!);
+    if (!opportunity) continue;
+    const reason = opportunityResumeReason(opportunity, stages);
+    if (reason) toResume.push({ pause, reason });
+  }
 
   let lifted = 0;
-  for (const pause of active.slice(0, limit)) {
+  for (const { pause, reason } of toResume) {
     try {
-      const response = await ghlFetch(
-        `${apiBaseUrl}/opportunities/${encodeURIComponent(pause.ghlOpportunityId!)}`,
-        { headers: getGhlApiHeaders(accessToken) },
-      );
-      if (!response.ok) continue;
-      const data = (await response.json()) as {
-        opportunity?: { status?: string; pipelineStageId?: string };
-      };
-      const status = (data.opportunity?.status ?? "").toLowerCase();
-      const stageId = data.opportunity?.pipelineStageId ?? null;
-
-      const reason: ResumeReason | null =
-        status === "won"
-          ? "won"
-          : status === "lost" || status === "abandoned"
-            ? "lost"
-            : stageId && bookedStageId && stageId === bookedStageId
-              ? "booked"
-              : stageId && lostStageId && stageId === lostStageId
-                ? "lost"
-                : null;
-      if (!reason) continue;
-
       const outcome = await resumeFollowUps({
         contactId: pause.ghlContactId,
         byEmail: null,
@@ -312,6 +344,15 @@ export async function reconcileFollowUpPauses(limit = 25): Promise<number> {
     }
   }
   return lifted;
+}
+
+function shuffle<T>(items: readonly T[]): T[] {
+  const copy = [...items];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [copy[index], copy[other]] = [copy[other], copy[index]];
+  }
+  return copy;
 }
 
 export type StaleFollowUpPause = FollowUpPause & {

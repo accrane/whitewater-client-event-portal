@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ContactConversationsButton } from "@/components/admin/contact-conversations";
 import type { FollowUpPauseSummary } from "@/components/admin/follow-up-pause-button";
@@ -289,16 +289,20 @@ export function PipelineBoard({
   );
 
   // Keep the term and filters in the URL (debounced) so stage links and
-  // reloads keep them.
+  // reloads keep them. Search and filters run here in the browser on the
+  // cards already loaded, so the address is updated with replaceState: no
+  // server render (and no GoHighLevel calls) per pause in typing. Stage
+  // tabs are still real navigations.
+  const writtenQueryString = useRef(initialQueryString);
   useEffect(() => {
-    if (queryString === initialQueryString) return;
+    if (queryString === writtenQueryString.current) return;
     const timer = setTimeout(() => {
-      router.replace(queryString ? `${pathname}?${queryString}` : pathname, {
-        scroll: false,
-      });
+      writtenQueryString.current = queryString;
+      const next = queryString ? `${pathname}?${queryString}` : pathname;
+      window.history.replaceState(window.history.state, "", next);
     }, 300);
     return () => clearTimeout(timer);
-  }, [queryString, initialQueryString, router, pathname]);
+  }, [queryString, pathname]);
 
   const active = stages.find((stage) => stage.key === activeKey) ?? stages[0];
   const isVisible = (item: BoardOpportunity) =>

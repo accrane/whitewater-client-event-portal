@@ -1,6 +1,7 @@
 import { appConfig } from "@/lib/env";
 import { getGhlApiHeaders, ghlFetch } from "@/lib/ghl/client";
 import { findDateOfInterest } from "@/lib/ghl/field-values";
+import { cachedGhlLookup, GhlLookupError } from "@/lib/ghl/lookup-cache";
 
 // Read-only lookups against the GHL location. Every function degrades to an
 // empty result when GHL is unconfigured or unreachable — the calendar must
@@ -14,47 +15,50 @@ export type GhlUser = {
   role: string | null;
 };
 
-export async function listGhlUsers(): Promise<GhlUser[]> {
+// Cached for a few minutes (lookup-cache.ts): a new GHL user shows up in
+// pickers within five minutes.
+export const listGhlUsers: () => Promise<GhlUser[]> = cachedGhlLookup({
+  key: ["users", appConfig.ghl.locationId ?? ""],
+  label: "GHL users lookup",
+  fallback: () => [],
+  load: loadGhlUsers,
+});
+
+async function loadGhlUsers(): Promise<GhlUser[]> {
   const { accessToken, apiBaseUrl, locationId } = appConfig.ghl;
   if (!accessToken || !locationId) return [];
 
-  try {
-    const response = await ghlFetch(
-      `${apiBaseUrl}/users/?locationId=${encodeURIComponent(locationId)}`,
-      { headers: getGhlApiHeaders(accessToken) },
-    );
-    if (!response.ok) {
-      console.error("GHL users lookup failed", response.status);
-      return [];
-    }
-
-    const data = (await response.json()) as {
-      users?: {
-        id?: string;
-        name?: string;
-        firstName?: string;
-        lastName?: string;
-        email?: string;
-        roles?: { type?: string; role?: string };
-      }[];
-    };
-
-    return (data.users ?? [])
-      .filter((user) => user.id)
-      .map((user) => ({
-        id: user.id as string,
-        name:
-          user.name ||
-          [user.firstName, user.lastName].filter(Boolean).join(" ") ||
-          user.email ||
-          (user.id as string),
-        email: user.email ?? null,
-        role: user.roles?.role ?? null,
-      }));
-  } catch (error) {
-    console.error("GHL users lookup failed", error);
-    return [];
+  const response = await ghlFetch(
+    `${apiBaseUrl}/users/?locationId=${encodeURIComponent(locationId)}`,
+    { headers: getGhlApiHeaders(accessToken) },
+  );
+  if (!response.ok) {
+    throw new GhlLookupError(`GHL responded ${response.status}`);
   }
+
+  const data = (await response.json()) as {
+    users?: {
+      id?: string;
+      name?: string;
+      firstName?: string;
+      lastName?: string;
+      email?: string;
+      roles?: { type?: string; role?: string };
+    }[];
+  };
+
+  return (data.users ?? [])
+    .filter((user) => user.id)
+    .map((user) => ({
+      id: user.id as string,
+      name:
+        user.name ||
+        [user.firstName, user.lastName].filter(Boolean).join(" ") ||
+        user.email ||
+        (user.id as string),
+      email: user.email ?? null,
+      role: user.roles?.role ?? null,
+    }));
 }
 
 // Coordinator pickers only offer staff coordinators (GHL ACCOUNT-USER); admins
@@ -132,33 +136,38 @@ export async function fetchOpportunity(
 
 // Maps opportunity custom-field keys (e.g. "opportunity.date_of_interest")
 // to their field ids, so lookups stay readable and location-portable.
-export async function fetchOpportunityFieldIndex(): Promise<Map<string, string>> {
-  const { accessToken, apiBaseUrl, locationId } = appConfig.ghl;
-  const index = new Map<string, string>();
-  if (!accessToken || !locationId) return index;
+// Cached for a few minutes as [key, id] pairs (the data cache stores JSON);
+// each caller gets its own Map.
+const loadFieldIndexEntries = cachedGhlLookup<[string, string][]>({
+  key: ["opportunity-field-index", appConfig.ghl.locationId ?? ""],
+  label: "GHL custom fields lookup",
+  fallback: () => [],
+  load: async () => {
+    const { accessToken, apiBaseUrl, locationId } = appConfig.ghl;
+    if (!accessToken || !locationId) return [];
 
-  try {
     const response = await ghlFetch(
       `${apiBaseUrl}/locations/${encodeURIComponent(locationId)}/customFields?model=opportunity`,
       { headers: getGhlApiHeaders(accessToken) },
     );
     if (!response.ok) {
-      console.error("GHL custom fields lookup failed", response.status);
-      return index;
+      throw new GhlLookupError(`GHL responded ${response.status}`);
     }
 
     const data = (await response.json()) as {
       customFields?: { id?: string; fieldKey?: string }[];
     };
 
+    const entries: [string, string][] = [];
     for (const field of data.customFields ?? []) {
-      if (field.id && field.fieldKey) index.set(field.fieldKey, field.id);
+      if (field.id && field.fieldKey) entries.push([field.fieldKey, field.id]);
     }
-  } catch (error) {
-    console.error("GHL custom fields lookup failed", error);
-  }
+    return entries;
+  },
+});
 
-  return index;
+export async function fetchOpportunityFieldIndex(): Promise<Map<string, string>> {
+  return new Map(await loadFieldIndexEntries());
 }
 
 // Live "Date of Interest" per opportunity id (yyyy-MM-dd), straight from GHL
