@@ -51,7 +51,7 @@ git config core.hooksPath .githooks
 npx supabase db push --db-url "postgresql://postgres:<password>@db.<project-ref>.supabase.co:5432/postgres"
 ```
 
-- After a migration, update `src/types/database.ts` to match.
+- After a migration, regenerate `src/types/database.generated.ts` (the command is in the header of `src/types/database.ts`). The app imports `database.ts`, which narrows check-constrained columns.
 
 ## Where things are
 

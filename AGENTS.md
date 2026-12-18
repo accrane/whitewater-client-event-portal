@@ -20,6 +20,8 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - **HTML from users or vendors is sanitized** (`src/lib/html`) before it is stored and again before it is rendered.
 - **Errors go to Sentry** (off until `NEXT_PUBLIC_SENTRY_DSN` is set). Never put client contact data or portal tokens in error messages or Sentry tags; `src/lib/observability/sentry-scrub.ts` strips `/e/<token>`, but don't rely on it.
 - **Webhook secrets are compared in constant time** (`webhookSecretMatches`, `timingSafeEqual`).
+- **Server modules start with `import "server-only"`**, except ones `scripts/` load through `tsx`. Staff `/api/*` routes are same-origin only (`src/proxy.ts`); add new server-to-server webhooks to `isServerToServerApiPath`.
+- **Database types are generated** (`src/types/database.generated.ts`); regenerate after a migration (command in `src/types/database.ts`).
 
 # Needs Austin's approval first
 
