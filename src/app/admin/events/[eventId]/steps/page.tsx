@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { ContactConversationsButton } from "@/components/admin/contact-conversations";
 import { EventTabs } from "@/components/admin/event-tabs";
+import { EventVendorRefresh } from "@/components/admin/event-vendor-refresh";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { syncEventContracts } from "@/lib/admin/contracts";
 import type {
   CoordinatorStep,
   CoordinatorStepGroup,
@@ -25,7 +25,6 @@ import {
   toIsoDate,
   VENUE_TIME_ZONE,
 } from "@/lib/dates/event-dates";
-import { syncEventFromGhl } from "@/lib/ghl/event-sync";
 
 import { clearStepAction, markStepAction } from "./actions";
 
@@ -48,10 +47,8 @@ export default async function AdminEventStepsPage({
   const { user } = staff;
   const { eventId } = await params;
 
-  // Same refresh as the Event Details tab, so the steps read current GHL
-  // and PandaDoc data; both degrade quietly.
-  await Promise.all([syncEventFromGhl(eventId), syncEventContracts(eventId)]);
-
+  // Rendered from the database; <EventVendorRefresh> brings in current GHL
+  // and PandaDoc data once the page is showing, like the Event Details tab.
   const event = await getAdminEventById(eventId);
   if (!event) {
     notFound();
@@ -100,6 +97,7 @@ export default async function AdminEventStepsPage({
       title={event.eventName}
       userEmail={user.email}
     >
+      <EventVendorRefresh eventId={event.id} />
       <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="type-label text-slate-500">

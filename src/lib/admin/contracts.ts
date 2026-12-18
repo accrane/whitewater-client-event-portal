@@ -1,4 +1,5 @@
 import { setEventReservationsStatus } from "@/lib/admin/room-calendar";
+import { mapWithConcurrency } from "@/lib/async/map-limit";
 import {
   getAdminEventById,
   mergeEventSnapshot,
@@ -1350,35 +1351,80 @@ export async function listAllContracts(): Promise<AdminContractListItem[]> {
 // syncs keep checking those too rather than relying on the webhook alone.
 const SYNCABLE_CONTRACTS = `status.in.(${OPEN_CONTRACT_STATUSES.join(",")}),pandadoc_status.eq."document.waiting_pay"`;
 
+// PandaDoc calls in flight at once during a sync: quick enough for a few
+// dozen contracts, gentle enough for PandaDoc's rate limits.
+export const CONTRACT_SYNC_CONCURRENCY = 4;
+// A contract re-read from PandaDoc this recently is skipped by page-load
+// syncs (webhooks keep statuses current in between).
+export const CONTRACT_SYNC_MIN_AGE_MS = 3 * 60 * 1000;
+
 // Re-reads the stalest syncable contracts from PandaDoc (least recently
 // updated first, up to `limit`) so the all-contracts page reflects
 // approvals, views, signatures, and payments made in PandaDoc. Events whose
 // contract status changed get their value re-summed. Never throws.
-export async function syncOpenContracts(limit: number): Promise<number> {
-  if (!isPandaDocConfigured()) return 0;
+// `minAgeMs` skips contracts updated more recently than that, so repeat
+// views in quick succession do no PandaDoc work. `budgetMs` stops starting
+// new contracts once that much time has passed (the rest wait for the next
+// sync, stalest first).
+export async function syncOpenContracts(
+  limit: number,
+  {
+    minAgeMs = 0,
+    budgetMs,
+    concurrency = CONTRACT_SYNC_CONCURRENCY,
+  }: { minAgeMs?: number; budgetMs?: number; concurrency?: number } = {},
+): Promise<{ synced: number; skipped: number }> {
+  if (!isPandaDocConfigured()) return { synced: 0, skipped: 0 };
+  const startedAt = Date.now();
   const supabase = createServiceRoleSupabaseClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("event_contracts")
     .select("*")
     .or(SYNCABLE_CONTRACTS)
-    .not("pandadoc_document_id", "is", null)
+    .not("pandadoc_document_id", "is", null);
+  if (minAgeMs > 0) {
+    query = query.lt("updated_at", new Date(startedAt - minAgeMs).toISOString());
+  }
+  const { data, error } = await query
     .order("updated_at", { ascending: true })
     .limit(limit);
   if (error) {
     console.error("Unable to load contracts for sync", error.message);
-    return 0;
+    return { synced: 0, skipped: 0 };
   }
+  const rows = (data ?? []) as ContractRow[];
   const changedEvents = new Set<string>();
   let synced = 0;
-  for (const row of (data ?? []) as ContractRow[]) {
-    try {
-      const after = await syncContractFromPandaDoc(row);
-      synced += 1;
-      if (after && after.status !== row.status) changedEvents.add(row.event_id);
-    } catch (syncError) {
-      console.error("Contract sync failed", row.id, syncError);
-    }
-  }
+  // One event's contracts run one after another (a signed contract's steps
+  // book rooms and move the GHL stage; two of them racing on the same event
+  // would step on each other); different events run side by side.
+  const groups = groupBy(rows, (row) => row.event_id);
+  const deadline =
+    budgetMs === undefined ? {} : { deadlineMs: startedAt + budgetMs };
+  let skipped = 0;
+  const outcome = await mapWithConcurrency(
+    groups,
+    concurrency,
+    async (group) => {
+      for (const [index, row] of group.entries()) {
+        if (deadline.deadlineMs !== undefined && Date.now() >= deadline.deadlineMs) {
+          skipped += group.length - index;
+          return;
+        }
+        try {
+          const after = await syncContractFromPandaDoc(row);
+          synced += 1;
+          if (after && after.status !== row.status) changedEvents.add(row.event_id);
+        } catch (syncError) {
+          console.error("Contract sync failed", row.id, syncError);
+        }
+      }
+    },
+    deadline,
+  );
+  outcome.results.forEach((result, index) => {
+    if (result === null) skipped += groups[index].length;
+  });
   for (const eventId of changedEvents) {
     try {
       await syncEventValueFromContracts(eventId);
@@ -1386,24 +1432,53 @@ export async function syncOpenContracts(limit: number): Promise<number> {
       console.error("Event value sync failed", eventId, valueError);
     }
   }
-  await retryPendingSignedContracts({ limit: 10 });
-  return synced;
+  // The signed-contract retries are slow (GHL and PandaDoc writes); leave
+  // them for the next sync when the budget is already spent.
+  if (budgetMs === undefined || Date.now() - startedAt < budgetMs) {
+    await retryPendingSignedContracts({ limit: 10 });
+  }
+  return { synced, skipped };
 }
 
-export async function syncEventContracts(eventId: string): Promise<void> {
-  if (!isPandaDocConfigured()) return;
+function groupBy<T>(items: T[], keyOf: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups.values()];
+}
+
+// Re-reads one event's syncable contracts from PandaDoc.
+// `minAgeMs` skips contracts updated more recently than that. Returns how
+// many were re-read. Never throws.
+export async function syncEventContracts(
+  eventId: string,
+  { minAgeMs = 0 }: { minAgeMs?: number } = {},
+): Promise<number> {
+  if (!isPandaDocConfigured()) return 0;
   const supabase = createServiceRoleSupabaseClient();
-  const { data, error } = await supabase
+  let query = supabase
     .from("event_contracts")
     .select("*")
     .eq("event_id", eventId)
     .or(SYNCABLE_CONTRACTS)
     .not("pandadoc_document_id", "is", null);
+  if (minAgeMs > 0) {
+    query = query.lt("updated_at", new Date(Date.now() - minAgeMs).toISOString());
+  }
+  const { data, error } = await query;
   if (error) {
     console.error("Unable to load contracts for sync", error.message);
-    return;
+    return 0;
   }
-  for (const row of (data ?? []) as ContractRow[]) {
+  const rows = (data ?? []) as ContractRow[];
+  if (rows.length === 0) return 0;
+  // One at a time: an event has a contract or three, and a signed
+  // contract's steps must not race another's on the same event.
+  for (const row of rows) {
     try {
       await syncContractFromPandaDoc(row);
     } catch (syncError) {
@@ -1415,6 +1490,7 @@ export async function syncEventContracts(eventId: string): Promise<void> {
   } catch (valueError) {
     console.error("Event value sync failed", eventId, valueError);
   }
+  return rows.length;
 }
 
 // Webhook entry point: PandaDoc tells us a document changed; re-read it

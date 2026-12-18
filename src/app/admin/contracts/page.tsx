@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
 import {
   contractPaymentLabel,
+  CONTRACT_SYNC_MIN_AGE_MS,
   contractStatusLabels,
   listAllContracts,
   syncOpenContracts,
@@ -50,6 +51,11 @@ import { requireStaffUser } from "@/lib/admin/session";
 // tabs; managers see all events, coordinators only their own. Column
 // headers sort the tab on screen (?sort=&dir=), e.g. Status to keep each
 // status together.
+
+// How long "Refresh statuses" may spend in PandaDoc before showing the page.
+const REFRESH_BUDGET_MS = 15_000;
+// Background re-reads stop starting new contracts after this long.
+const BACKGROUND_BUDGET_MS = 60_000;
 
 const currency = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -143,15 +149,31 @@ export default async function AdminContractsPage({
   const sort = parseContractSort(params);
   const refreshing = params.refresh === "1";
 
-  // Statuses come from PandaDoc. "Refresh statuses" re-reads every open
-  // contract before rendering; a normal load refreshes the stalest ones in
-  // the background so the next visit is current.
+  // Statuses come from PandaDoc (and its webhook). "Refresh statuses"
+  // re-reads up to 60 open contracts before rendering, four at a time, for
+  // at most REFRESH_BUDGET_MS; whatever it didn't reach is re-read in the
+  // background. A normal load refreshes the stalest 25 in the background,
+  // skipping any re-read in the last few minutes, so quick repeat visits do
+  // no PandaDoc work and the next visit is current.
+  let refreshLeftover = 0;
   if (refreshing) {
-    await syncOpenContracts(60);
+    const outcome = await syncOpenContracts(60, { budgetMs: REFRESH_BUDGET_MS });
+    refreshLeftover = outcome.skipped;
+    if (refreshLeftover > 0) {
+      after(() =>
+        syncOpenContracts(refreshLeftover, {
+          minAgeMs: CONTRACT_SYNC_MIN_AGE_MS,
+          budgetMs: BACKGROUND_BUDGET_MS,
+        }),
+      );
+    }
   } else {
-    after(async () => {
-      await syncOpenContracts(25);
-    });
+    after(() =>
+      syncOpenContracts(25, {
+        minAgeMs: CONTRACT_SYNC_MIN_AGE_MS,
+        budgetMs: BACKGROUND_BUDGET_MS,
+      }),
+    );
   }
 
   const [all, me, scope] = await Promise.all([
@@ -269,6 +291,14 @@ export default async function AdminContractsPage({
           </Link>
         ) : null}
       </div>
+
+      {refreshLeftover > 0 ? (
+        <p className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">
+          PandaDoc was slow, so {refreshLeftover}{" "}
+          {refreshLeftover === 1 ? "contract is" : "contracts are"} still being
+          refreshed in the background. Reload in a minute to see them.
+        </p>
+      ) : null}
 
       <form
         action="/admin/contracts"
