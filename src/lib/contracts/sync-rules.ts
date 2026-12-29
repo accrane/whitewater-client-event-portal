@@ -206,6 +206,22 @@ export function proposalLinksToWrite(
   return links;
 }
 
+// An event whose opportunity was deleted in GHL can never take the links, so
+// the first failure records that opportunity's id in the snapshot and later
+// syncs stop trying. Pointing the event at another opportunity, or a GHL sync
+// that finds this one again (buildSyncedSnapshot), starts them again.
+export function opportunityKnownMissing(
+  snapshot: unknown,
+  opportunityId: string,
+): boolean {
+  return (
+    Boolean(snapshot) &&
+    typeof snapshot === "object" &&
+    !Array.isArray(snapshot) &&
+    (snapshot as Record<string, unknown>).missingOpportunityId === opportunityId
+  );
+}
+
 // ---- "Paying by check" / "First payment received" ---------------------------
 
 export type ManualPaymentDecision =

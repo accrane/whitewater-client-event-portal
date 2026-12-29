@@ -1,3 +1,4 @@
+import { buildIntegrationError, vendorStatus } from "@/lib/observability/integration-error";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 import type { Database, Json } from "@/types/database";
 
@@ -57,27 +58,38 @@ export async function logIntegrationEvent({
   }
 
   if (status === "error") {
-    await reportIntegrationError({ direction, eventType, portalEventId, message });
+    await reportIntegrationError({ direction, eventType, portalEventId, message, details });
   }
 }
 
 // Background syncs (GHL, PandaDoc, Mailgun) log failures here instead of
 // throwing, so nobody sees them unless they open System. Send each one to
-// Sentry as well. Details are left out: they can hold client contact data.
+// Sentry as well. Details are left out (they can hold client contact data)
+// except the vendor's HTTP status, which also keeps a 403 and a 500 from the
+// same step in separate Sentry issues.
 async function reportIntegrationError(args: {
   direction: IntegrationDirection;
   eventType: string;
   portalEventId?: string | null;
   message: string;
+  details: NonNullable<Json>;
 }) {
   if (!process.env.SENTRY_DSN && !process.env.NEXT_PUBLIC_SENTRY_DSN) return;
+  // Made before the import below so the stack still names the caller.
+  const error = buildIntegrationError(args.eventType, args.message);
+  const status = vendorStatus(args.details);
   try {
     const Sentry = await import("@sentry/nextjs");
-    Sentry.captureMessage(`${args.eventType}: ${args.message}`, {
+    Sentry.captureException(error, {
       level: "error",
-      tags: { source: "integration_log", event_type: args.eventType, direction: args.direction },
+      tags: {
+        source: "integration_log",
+        event_type: args.eventType,
+        direction: args.direction,
+        ...(status ? { vendor_status: status } : {}),
+      },
       extra: { portalEventId: args.portalEventId ?? null },
-      fingerprint: ["integration_log", args.eventType],
+      fingerprint: ["integration_log", args.eventType, ...(status ? [status] : [])],
     });
   } catch (reportError) {
     console.error("Failed reporting integration error to Sentry", reportError);

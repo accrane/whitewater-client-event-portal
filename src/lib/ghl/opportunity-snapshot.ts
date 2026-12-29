@@ -161,6 +161,8 @@ export function buildSyncedSnapshot(input: {
         }
       : {}),
   };
+  // GHL just returned the opportunity, so it isn't missing (any more).
+  delete snapshot.missingOpportunityId;
 
   return { snapshot, dateChanged, previousDate, eventDate };
 }

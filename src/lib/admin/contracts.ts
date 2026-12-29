@@ -72,6 +72,7 @@ import {
   describeSignedRun,
   ghlStageOutcome,
   manualPaymentDecision,
+  opportunityKnownMissing,
   proposalLinksToWrite,
   rejectionEmailDue,
   signedRunResultPatch,
@@ -950,7 +951,8 @@ export async function syncEventValueFromContracts(
 // (proposalLinksFor). Compared with what the event snapshot last recorded
 // first, so the page-load syncs that call this write to GHL only when a
 // link actually changed; a failed write leaves the snapshot alone and the
-// next sync tries again.
+// next sync tries again, unless the opportunity was deleted in GHL
+// (opportunityKnownMissing).
 export async function syncProposalLinksFromContracts(
   eventId: string,
 ): Promise<void> {
@@ -967,6 +969,7 @@ export async function syncProposalLinksFromContracts(
     if (error) console.error("Unable to read contracts for proposal links", error.message);
     return;
   }
+  if (opportunityKnownMissing(event.ghl_snapshot, event.ghl_opportunity_id)) return;
 
   const computed = proposalLinksFor(
     (contracts ?? []).map((row) => ({
@@ -985,7 +988,14 @@ export async function syncProposalLinksFromContracts(
   if (!links) return;
 
   const result = await writeProposalLinksToOpportunity(event, links);
-  if (!result.ok) return;
+  if (!result.ok) {
+    if (result.opportunityMissing) {
+      await mergeEventSnapshot(eventId, {
+        missingOpportunityId: event.ghl_opportunity_id,
+      });
+    }
+    return;
+  }
 
   await mergeEventSnapshot(eventId, {
     links: {

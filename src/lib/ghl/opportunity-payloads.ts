@@ -8,6 +8,12 @@ export type OpportunityUpdateBody = {
   customFields?: { id: string; field_value: string }[];
 };
 
+// GHL's answer to a PUT for an opportunity that was deleted: a 404 with code
+// OPPORTUNITY_NOT_FOUND. Any other 404 (a wrong URL, say) doesn't count.
+export function isMissingOpportunityResponse(status: number, body: string): boolean {
+  return status === 404 && /OPPORTUNITY_NOT_FOUND|opportunity not found/i.test(body);
+}
+
 export function buildEventFieldWriteBackBody(
   fieldId: string,
   portalEventId: string,

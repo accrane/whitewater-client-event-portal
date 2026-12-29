@@ -20,6 +20,7 @@ import {
   buildEventFieldWriteBackBody,
   buildPlanningStageBody,
   buildPortalLinkWriteBackBody,
+  isMissingOpportunityResponse,
   type OpportunityUpdateBody,
 } from "@/lib/ghl/opportunity-payloads";
 import {
@@ -33,12 +34,15 @@ import type { Database, Json } from "@/types/database";
 type EventRow = Database["public"]["Tables"]["events"]["Row"];
 
 export type OpportunitySyncOutcome =
-  { ok: true } | { ok: false; skipped: boolean; error: string };
+  | { ok: true }
+  // opportunityMissing: GHL says the opportunity doesn't exist (deleted there),
+  // so trying again can't work.
+  | { ok: false; skipped: boolean; error: string; opportunityMissing?: boolean };
 
 async function updateGhlOpportunity(
   opportunityId: string,
   body: OpportunityUpdateBody,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; error?: string; opportunityMissing?: boolean }> {
   const { accessToken, apiBaseUrl } = appConfig.ghl;
 
   if (!accessToken) {
@@ -70,6 +74,7 @@ async function updateGhlOpportunity(
     return {
       ok: false,
       error: `GHL responded ${response.status}: ${responseText.slice(0, 500)}`,
+      opportunityMissing: isMissingOpportunityResponse(response.status, responseText),
     };
   }
 
@@ -466,6 +471,14 @@ export async function writeProposalLinksToOpportunity(
   const result = await updateGhlOpportunity(event.ghl_opportunity_id, { customFields });
   if (!result.ok) {
     const error = result.error ?? "Unknown GHL error";
+    if (result.opportunityMissing) {
+      await log(
+        "warning",
+        "Proposal links not written: this event's opportunity no longer exists in GHL.",
+        { error },
+      );
+      return { ok: false, skipped: true, error, opportunityMissing: true };
+    }
     await log("error", "Failed writing the proposal links to the GHL opportunity.", { error });
     return { ok: false, skipped: false, error };
   }

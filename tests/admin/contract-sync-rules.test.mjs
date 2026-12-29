@@ -11,6 +11,7 @@ import {
   manualPaymentDecision,
   mapPandaDocStatus,
   pickContractRecipient,
+  opportunityKnownMissing,
   proposalLinksToWrite,
   rejectionEmailDue,
   signedRunResultPatch,
@@ -302,6 +303,13 @@ test("a link the portal wrote is cleared; one from before the portal stays", () 
     ),
     { proposal: "https://p/new", revisedProposal: null },
   );
+});
+
+test("only the opportunity recorded as deleted in GHL is skipped", () => {
+  assert.equal(opportunityKnownMissing({ missingOpportunityId: "opp1" }, "opp1"), true);
+  assert.equal(opportunityKnownMissing({ missingOpportunityId: "opp1" }, "opp2"), false);
+  assert.equal(opportunityKnownMissing({ links: {} }, "opp1"), false);
+  assert.equal(opportunityKnownMissing(null, "opp1"), false);
 });
 
 // ---- Paying by check / first payment received ----------------------------------

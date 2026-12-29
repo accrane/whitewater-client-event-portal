@@ -6,7 +6,10 @@ import {
   OPPORTUNITY_SNAPSHOT_FIELD_KEYS as KEYS,
   buildSyncedSnapshot,
 } from "../../src/lib/ghl/opportunity-snapshot.ts";
-import { buildCustomFieldUpdates } from "../../src/lib/ghl/opportunity-payloads.ts";
+import {
+  buildCustomFieldUpdates,
+  isMissingOpportunityResponse,
+} from "../../src/lib/ghl/opportunity-payloads.ts";
 
 // This location's field ids, one per key ("f-" + the key's last part).
 const fieldIndex = new Map(
@@ -166,4 +169,19 @@ test("app edits write only the custom fields this GHL location has", () => {
     buildCustomFieldUpdates({ name: "opportunity.facilitator_name" }, new Map([["opportunity.facilitator_name", "f9"]]), { name: "Jo" }),
     [{ id: "f9", field_value: "Jo" }],
   );
+});
+
+test("reading the opportunity again clears the deleted-in-GHL marker", () => {
+  const { snapshot } = build({
+    existingSnapshot: { missingOpportunityId: "opp1", arrivalTime: "9:00" },
+  });
+  assert.equal("missingOpportunityId" in snapshot, false);
+  assert.equal(snapshot.arrivalTime, "9:00");
+});
+
+test("only GHL's own not-found answer means the opportunity was deleted", () => {
+  const body = '{"statusCode":404,"message":"Opportunity not found","code":"OPPORTUNITY_NOT_FOUND"}';
+  assert.equal(isMissingOpportunityResponse(404, body), true);
+  assert.equal(isMissingOpportunityResponse(404, "Cannot PUT /opportunities"), false);
+  assert.equal(isMissingOpportunityResponse(500, body), false);
 });
