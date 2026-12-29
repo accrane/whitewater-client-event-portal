@@ -10,6 +10,7 @@ import {
   pandaDocRequest,
   type PandaDocResult,
 } from "@/lib/pandadoc/client";
+import { sendWhenReady } from "@/lib/pandadoc/send-retry";
 
 // PandaDoc document operations behind the contracts feature: templates,
 // document creation from a template (with the app's line items filed
@@ -377,14 +378,14 @@ export async function waitForPandaDocDraft(
 }
 
 // Moves the document to document.sent. silent=true skips PandaDoc's own
-// email so the client signs from the portal instead.
+// email so the client signs from the portal instead. Tries again for a few
+// seconds while PandaDoc says the document isn't ready (sendWhenReady).
 export async function sendPandaDocDocument(
   documentId: string,
   options: { subject: string; message: string; silent: boolean },
 ): Promise<PandaDocResult<void>> {
-  const result = await pandaDocRequest<unknown>(
-    `/documents/${encodeURIComponent(documentId)}/send`,
-    {
+  const result = await sendWhenReady(() =>
+    pandaDocRequest<unknown>(`/documents/${encodeURIComponent(documentId)}/send`, {
       method: "POST",
       body: {
         subject: options.subject,
@@ -394,7 +395,7 @@ export async function sendPandaDocDocument(
           ? { sender: { email: appConfig.pandadoc.senderEmail } }
           : {}),
       },
-    },
+    }),
   );
   return result.ok ? { ok: true, data: undefined } : result;
 }
