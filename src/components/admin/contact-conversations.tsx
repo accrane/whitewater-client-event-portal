@@ -709,6 +709,16 @@ function ConversationsDrawer({
               <span className="font-semibold">{remainingPlaceholders.join(", ")}</span>.
               Replace or delete {remainingPlaceholders.length === 1 ? "it" : "them"} to
               send.
+              {remainingPlaceholders.some((placeholder) =>
+                /final (balance|invoice) link/i.test(placeholder),
+              ) ? (
+                <>
+                  {" "}
+                  The link fills in by itself once the event has a sent Final
+                  Payment contract. If the balance is already paid, delete that
+                  line.
+                </>
+              ) : null}
             </p>
           ) : null}
           <div className="flex items-start gap-3">

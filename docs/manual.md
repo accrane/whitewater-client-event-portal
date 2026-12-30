@@ -238,16 +238,20 @@ Details**:
     | `{{opportunity.portal_link}}` | The client's portal link (only once the portal has been launched) |
     | `{{opportunity.proposal_link}}` | The client's link to the first proposal (the same link shown as **Proposal link** on the event page; only once it has been sent) |
     | `{{opportunity.revised_proposal_link}}` | The client's link to the latest revised proposal (an order change), once one has been sent |
+    | `{{opportunity.final_balance_link}}` or `[FINAL BALANCE LINK]` | The client's link to pay the event's **Final Payment** contract. Fills in once that contract is sent, until it's paid |
+    | `{{opportunity.final_invoice_link}}` or `[FINAL INVOICE LINK]` | The same contract, paid or not |
 
     If a tag can't be filled in (no coordinator assigned yet, portal not
     launched, or a tag the portal doesn't know) it stays in the message as
     `{{…}}` and an amber warning lists it under the message box. Replace it
     with the real text before sending, or it reaches the client as a blank.
 
-    Words in square brackets, like `[Event-specific questions]` or
-    `[FINAL BALANCE LINK]`, are **not** tags. They mark a spot for you to
-    write in yourself. Send stays off until you replace or delete each one
-    that came with a snippet.
+    Other words in square brackets, like `[Event-specific questions]`, are
+    **not** tags. They mark a spot for you to write in yourself. Send stays off until you replace or delete each one
+    that came with a snippet. If `[FINAL BALANCE LINK]` is still there,
+    the event has no unpaid Final Payment contract yet: on the **Contracts**
+    tab, create one with a Final Payment template and send it, then reopen
+    the conversation and insert the snippet again.
   - **Who the email comes from:** an email you send from here arrives
     from you, with your name and email address as the sender, whoever the
     contact's assigned coordinator is.

@@ -4,6 +4,10 @@ import {
 } from "@/lib/admin/calendar-api";
 import { parseGhlSnapshot } from "@/lib/admin/events";
 import { buildPortalUrlForOrigin } from "@/lib/admin/portal-urls";
+import {
+  finalPaymentLinksFor,
+  isFinalPaymentTemplate,
+} from "@/lib/contracts/final-payment-link";
 import { formatEventDates } from "@/lib/dates/event-dates";
 import { appConfig } from "@/lib/env";
 import { fetchGhlContact } from "@/lib/ghl/contacts";
@@ -15,6 +19,7 @@ import {
   type SnippetMergeContext,
 } from "@/lib/ghl/snippet-merge-tags";
 import { sanitizeEmailHtml } from "@/lib/html/sanitize";
+import { listPandaDocTemplates } from "@/lib/pandadoc/documents";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 
 // Feeds the conversations drawer's compose box: the "Insert snippet" menu
@@ -30,6 +35,46 @@ import { createServiceRoleSupabaseClient } from "@/lib/supabase/server";
 // missing scope renders inside the menu. `?refresh=1` bypasses the cache
 // after someone edits snippets in GHL.
 
+// Links to the event's Final Payment document. PandaDoc is only asked which
+// templates those are when the event has a sent contract to match; if it
+// can't answer, the snippet keeps its placeholder.
+async function loadFinalPaymentLinks(eventId: string) {
+  const none = { balance: null, invoice: null };
+  const { data, error } = await createServiceRoleSupabaseClient()
+    .from("event_contracts")
+    .select(
+      "status, created_at, pandadoc_shared_link, pandadoc_status, pandadoc_template_id, manual_payment_kind",
+    )
+    .eq("event_id", eventId)
+    .not("pandadoc_shared_link", "is", null);
+  if (error) {
+    console.error("Unable to read contracts for the final payment link", error.message);
+    return none;
+  }
+  if (!data.length) return none;
+
+  const templates = await listPandaDocTemplates();
+  if (!templates.ok) {
+    console.error("Unable to list PandaDoc templates for the final payment link", templates.error);
+    return none;
+  }
+  return finalPaymentLinksFor(
+    data.map((row) => ({
+      templateId: row.pandadoc_template_id,
+      status: row.status,
+      pandadocStatus: row.pandadoc_status,
+      paidByCheck: row.manual_payment_kind === "check",
+      createdAt: row.created_at,
+      sharedLink: row.pandadoc_shared_link,
+    })),
+    new Set(
+      templates.data
+        .filter((template) => isFinalPaymentTemplate(template.name))
+        .map((template) => template.id),
+    ),
+  );
+}
+
 async function loadEventMergeContext(
   eventId: string | null,
 ): Promise<SnippetMergeContext["event"]> {
@@ -41,7 +86,11 @@ async function loadEventMergeContext(
       .select("client_portal_url, ghl_opportunity_id, ghl_snapshot")
       .eq("id", eventId)
       .maybeSingle();
-  let { data } = await read();
+  const [firstRead, finalPayment] = await Promise.all([
+    read(),
+    loadFinalPaymentLinks(eventId),
+  ]);
+  let { data } = firstRead;
   if (!data) return null;
 
   if (!parseGhlSnapshot(data.ghl_snapshot).links?.proposal && data.ghl_opportunity_id) {
@@ -64,6 +113,8 @@ async function loadEventMergeContext(
     }),
     proposalLink: snapshot.links?.proposal ?? null,
     revisedProposalLink: snapshot.links?.revisedProposal ?? null,
+    finalBalanceLink: finalPayment.balance,
+    finalInvoiceLink: finalPayment.invoice,
     coordinator: snapshot.planner?.name
       ? { name: snapshot.planner.name, email: snapshot.planner.email ?? null }
       : null,

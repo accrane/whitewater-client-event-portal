@@ -32,6 +32,9 @@ export type SnippetMergeContext = {
     // PandaDoc Customer View links), as last synced.
     proposalLink: string | null;
     revisedProposalLink?: string | null;
+    // The event's Final Payment document (finalPaymentLinksFor).
+    finalBalanceLink?: string | null;
+    finalInvoiceLink?: string | null;
     coordinator: { name: string | null; email: string | null } | null;
   } | null;
 };
@@ -97,9 +100,25 @@ export function renderSnippetMergeTags(
     "opportunity.portal_link": event?.portalLink,
     "opportunity.proposal_link": event?.proposalLink,
     "opportunity.revised_proposal_link": event?.revisedProposalLink,
+    // Portal-only tags; GHL has no such fields.
+    "opportunity.final_balance_link": event?.finalBalanceLink,
+    "opportunity.final_invoice_link": event?.finalInvoiceLink,
   };
 
-  return text.replace(/\{\{\s*([a-z0-9_.]+)\s*\}\}/gi, (match, key: string) => {
+  // The snippets in GHL spell these two as typed notes rather than tags.
+  const withLinks = text.replace(
+    /\[(?:\s|&nbsp;)*FINAL(?:\s|&nbsp;)+(BALANCE|INVOICE)(?:\s|&nbsp;)+LINK(?:\s|&nbsp;)*\]/gi,
+    (match, which: string) => {
+      const link =
+        which.toUpperCase() === "BALANCE"
+          ? event?.finalBalanceLink
+          : event?.finalInvoiceLink;
+      if (!link) return match;
+      return options.html ? escapeHtml(link) : link;
+    },
+  );
+
+  return withLinks.replace(/\{\{\s*([a-z0-9_.]+)\s*\}\}/gi, (match, key: string) => {
     const value = values[key.toLowerCase()];
     if (!value) return match;
     return options.html ? escapeHtml(value) : value;

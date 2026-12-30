@@ -162,3 +162,17 @@ test("typed placeholders are found in text and HTML, web addresses are not", () 
   );
   assert.deepEqual(findSnippetPlaceholders("Hi Stacie, see you soon."), []);
 });
+
+test("the typed final balance and invoice notes fill like tags", () => {
+  const paying = { ...event, finalBalanceLink: "https://app.pandadoc.com/v?a=1&b=2", finalInvoiceLink: "https://x.org/i" };
+  assert.equal(
+    renderSnippetMergeTags(
+      "<p>Pay: [FINAL&nbsp;BALANCE LINK]</p><p>{{opportunity.final_invoice_link}} [Event-specific questions]</p>",
+      { contact, user: null, event: paying },
+      { html: true },
+    ),
+    "<p>Pay: https://app.pandadoc.com/v?a=1&amp;b=2</p><p>https://x.org/i [Event-specific questions]</p>",
+  );
+  const waiting = renderSnippetMergeTags("Pay: [FINAL BALANCE LINK]", { contact, user: null, event });
+  assert.deepEqual(findSnippetPlaceholders(waiting), ["[FINAL BALANCE LINK]"]);
+});
