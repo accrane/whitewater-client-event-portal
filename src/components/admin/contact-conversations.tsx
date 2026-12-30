@@ -16,6 +16,7 @@ import {
 } from "@/components/admin/email-editor";
 import { FollowUpPauseButton } from "@/components/admin/follow-up-pause-button";
 import { SlideOver, SlideOverCloseButton } from "@/components/admin/slide-over";
+import { announceNotificationsChanged } from "@/lib/admin/notification-events";
 import { buttonClasses } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { htmlToText, textToEmailHtml } from "@/lib/ghl/html-text";
@@ -325,7 +326,9 @@ export function ConversationView({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ readAt: unseenReadAt }),
-    }).catch(() => undefined);
+    })
+      .then(announceNotificationsChanged)
+      .catch(() => undefined);
   }, [seen, unseenReadAt, contactId]);
 
   const threadRef = useRef<HTMLDivElement>(null);
@@ -378,6 +381,7 @@ export function ConversationView({
       });
       setLoadError(null);
       onLoadedRef.current?.();
+      if (!peek) announceNotificationsChanged();
     } catch (error) {
       setLoadError(
         error instanceof Error ? error.message : "Unable to load conversations",

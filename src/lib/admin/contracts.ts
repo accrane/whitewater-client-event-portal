@@ -9,6 +9,7 @@ import {
   parseGhlSnapshot,
 } from "@/lib/admin/events";
 import { formatDisplayDate } from "@/lib/dates";
+import { notifyContractApproval } from "@/lib/email/notify-contract-approval";
 import { notifyContractRejected } from "@/lib/email/notify-contract-rejected";
 import { formatEventDates, normalizeEventEnd } from "@/lib/dates/event-dates";
 import { appConfig } from "@/lib/env";
@@ -219,6 +220,19 @@ async function updateContractRow(
     .single();
   if (error) throw new Error(`Unable to update contract: ${error.message}`);
   return data as ContractRow;
+}
+
+// Moves a contract to "approval" and says whether this call was the one that
+// did it; false when it was already there.
+async function claimApprovalStart(contractId: string): Promise<boolean> {
+  const { data, error } = await createServiceRoleSupabaseClient()
+    .from("event_contracts")
+    .update({ status: "approval" })
+    .eq("id", contractId)
+    .neq("status", "approval")
+    .select("id");
+  if (error) throw new Error(`Unable to update contract: ${error.message}`);
+  return (data ?? []).length > 0;
 }
 
 export type ContractTemplateOptions = {
@@ -1053,7 +1067,25 @@ export async function syncContractFromPandaDoc(
 
   const patch = contractSyncPatch(row, details.data, new Date().toISOString());
 
+  // Claimed before the update: the webhook and a page refresh can both see
+  // the change, and only one of them may email the managers.
+  const startsApproval =
+    patch.status === "approval" &&
+    row.status !== "approval" &&
+    (await claimApprovalStart(row.id));
+
   let updated = await updateContractRow(row.id, patch);
+
+  if (startsApproval) {
+    await notifyContractApproval({
+      id: updated.id,
+      eventId: updated.event_id,
+      name: updated.name,
+      submittedBy: updated.revised_by ?? updated.created_by,
+      total: updated.grand_total ?? updated.subtotal,
+      pandadocUrl: updated.pandadoc_url,
+    });
+  }
 
   if (updated.status === "rejected" && row.status !== "rejected") {
     await logIntegrationEvent({

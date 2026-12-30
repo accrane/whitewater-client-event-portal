@@ -6,8 +6,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { logoutAction } from "@/app/admin/actions";
 import { useAdminTheme, type AdminTheme } from "@/components/admin/admin-theme";
+import { NotificationBell } from "@/components/admin/notifications";
+import { ProfileMenu } from "@/components/admin/profile-menu";
 import { WhitewaterMark } from "@/components/branding/whitewater-mark";
 import { Icon } from "@/components/ui/icon";
+import type { PortalRole } from "@/lib/admin/roles";
 import { useLocalStorageValue } from "@/lib/use-local-storage";
 
 const COLLAPSE_STORAGE_KEY = "admin-dock-collapsed";
@@ -188,6 +191,7 @@ const themeOptions: Array<{
 ];
 
 type AdminDockProps = {
+  role: PortalRole;
   userEmail?: string | null;
   showAdminNav?: boolean;
 };
@@ -195,7 +199,7 @@ type AdminDockProps = {
 // Desktop rail + mobile drawer. The desktop top bar (AdminTopBar) is
 // rendered by AdminShell above the page content so it can show the
 // breadcrumb for the current page.
-export function AdminDock({ userEmail, showAdminNav }: AdminDockProps) {
+export function AdminDock({ userEmail, role, showAdminNav }: AdminDockProps) {
   const pathname = usePathname();
   const [collapsedValue, setCollapsedValue] = useLocalStorageValue(
     COLLAPSE_STORAGE_KEY,
@@ -281,6 +285,10 @@ export function AdminDock({ userEmail, showAdminNav }: AdminDockProps) {
         >
           <WhitewaterMark className="h-5 w-auto text-[var(--whitewater-red)]" />
         </Link>
+        <div className="ml-auto flex items-center gap-2">
+          <NotificationBell />
+          {userEmail ? <ProfileMenu email={userEmail} role={role} /> : null}
+        </div>
       </header>
 
       {/* Mobile drawer */}
@@ -510,15 +518,11 @@ export function HelpLink() {
   );
 }
 
-function SignOutButton({ iconOnly = false }: { iconOnly?: boolean }) {
+function SignOutButton() {
   return (
     <form action={logoutAction}>
       <button
-        aria-label={iconOnly ? "Sign out" : undefined}
-        className={`flex h-8 items-center gap-2 rounded-md text-[13px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-950 ${
-          iconOnly ? "w-8 justify-center" : "w-full px-2"
-        }`}
-        title={iconOnly ? "Sign out" : undefined}
+        className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-[13px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-950"
         type="submit"
       >
         <Icon className="h-4 w-4 shrink-0">
@@ -526,7 +530,7 @@ function SignOutButton({ iconOnly = false }: { iconOnly?: boolean }) {
           <path d="m16 17 5-5-5-5" />
           <path d="M21 12H9" />
         </Icon>
-        {iconOnly ? null : <span>Sign out</span>}
+        <span>Sign out</span>
       </button>
     </form>
   );
@@ -563,15 +567,18 @@ type AdminTopBarProps = {
   /** Page title shown as the last breadcrumb segment. */
   title: string;
   userEmail?: string | null;
+  /** The signed-in person's own role, whoever they are viewing as. */
+  role: PortalRole;
   /** The manager-only "View as" control, when the user may use it. */
   viewAs?: ReactNode;
 };
 
 // Slim desktop context bar: app name, the section and page breadcrumb,
-// then theme, account, and sign out on the right.
+// then theme, help, notifications and the account menu on the right.
 export function AdminTopBar({
   title,
   userEmail,
+  role,
   viewAs,
 }: AdminTopBarProps) {
   const pathname = usePathname();
@@ -628,15 +635,8 @@ export function AdminTopBar({
           <ThemeSwitch />
           <HelpLink />
         </div>
-        {userEmail ? (
-          <span
-            className="hidden max-w-[220px] truncate text-xs text-slate-500 xl:inline"
-            title={userEmail}
-          >
-            {userEmail}
-          </span>
-        ) : null}
-        <SignOutButton iconOnly />
+        <NotificationBell />
+        {userEmail ? <ProfileMenu email={userEmail} role={role} /> : null}
       </div>
     </header>
   );

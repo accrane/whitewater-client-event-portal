@@ -43,6 +43,11 @@ export function getOptionalEnv(key: EnvKey): string | undefined {
 
 export const appConfig = {
   portalBaseUrl: process.env.PORTAL_BASE_URL || "http://localhost:3000",
+  // Managers emailed when a contract waits for approval (comma-separated).
+  // Danielle and Sarah approve; the other manager logins aren't approvers.
+  contractApprovalEmails:
+    process.env.CONTRACT_APPROVAL_EMAILS ||
+    "dmaddox@whitewater.org, spence@whitewater.org",
   supabase: {
     url: process.env.NEXT_PUBLIC_SUPABASE_URL,
     anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,

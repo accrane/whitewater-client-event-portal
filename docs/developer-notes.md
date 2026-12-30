@@ -335,8 +335,8 @@ tables don't.
 
 ### Email
 
-The app sends **only staff emails** (password resets and
-coordinator-assignment notices), via Mailgun (`mg.whitewater.org`). All
+The app sends **only staff emails** (password resets, coordinator-assignment
+notices, contract approval requests and rejections), via Mailgun (`mg.whitewater.org`). All
 client-facing email/SMS is GHL's job; emails from the conversations drawer
 carry the assigned coordinator's GHL signature (§5 Email signatures).
 
@@ -531,6 +531,7 @@ All in `.env.local` (see `src/lib/env.ts` for the full list):
 | `SUPABASE_STORAGE_BUCKET` | Where signed contract PDFs are archived (defaults to `event-uploads`; production uses `event-portal-uploads`). Must name a bucket that exists: in September 2026 archives failed with `Bucket not found` because the Vercel value was wrong (first another variable's name, then a typo). Contracts missing a PDF retry on their own once it's right |
 | `MAILGUN_API_KEY` | Password-reset and coordinator-assignment emails (with `MAILGUN_DOMAIN`, `EMAIL_FROM`) |
 | `EMAIL_FROM` | Every email. Format `USNWC Event Portal <no-reply@mg.whitewater.org>`. In Vercel enter it **without** surrounding quotes: `.env.local` quotes are stripped when loaded, but Vercel keeps them, and Mailgun then rejects the sender ("from parameter is not a valid address") |
+| `CONTRACT_APPROVAL_EMAILS` | Optional. Who is emailed when a contract waits for approval, comma-separated; defaults to Danielle and Sarah (`src/lib/env.ts`). `none` sends nobody |
 | `SALESFORCE_DOMAIN` / `SALESFORCE_CLIENT_ID` / `SALESFORCE_CLIENT_SECRET` | Salesforce contact pulls (migration staging) |
 | `NEXT_PUBLIC_SENTRY_DSN` | Error tracking. Unset = Sentry is off (local dev, tests). Must be set at **build** time (Vercel: Production, plus Preview if wanted); the browser reads it from the bundle |
 | `SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT` | Build-time source map upload so Sentry shows our real file and line. Missing = upload skipped, errors still arrive with minified traces |
@@ -601,7 +602,8 @@ event's contracts fills it.
 
 ### Customer replied webhook (GHL → app)
 
-Drives the **New reply** flag on Opportunities cards and stage tabs (§2).
+Drives the **New reply** flag on Opportunities cards and stage tabs (§2) and
+the replies in the top bar's bell.
 One workflow per environment:
 
 - Trigger **Customer Replied** (any reply channel).
@@ -821,6 +823,7 @@ When you ship a feature, ask:
 
 | Date | Change |
 | --- | --- |
+| 2026-12-30 | **Notification bell, approval email, profile button** (asks from the 12-30 meeting). *Bell:* nothing is stored; `GET /api/admin/notifications` works the list out from current state (`src/lib/admin/notifications.ts` reads, `notification-rules.ts` decides who sees what, tested). Sources: `ghl_contact_replies`, `event_contracts` in approval/rejected, `contract_approved` integration logs from the last 7 days, client vendors/uploads/checklist sections/facilitators needing review. Local tables only, except that a reply from a contact with no portal event looks up the open opportunity's owner in GHL (one sweep, cached 5 minutes). Polled each minute by visible tabs, and refreshed after a conversation is read (`notification-events.ts`). "Approved" is news with nothing to clear it, so opening it is remembered in localStorage (`admin-notifications-opened`), per browser. Replies share one seen flag per contact, as before. *Email:* `notifyContractApproval` runs when the contract sync moves a contract into `approval`; the status change is claimed with a conditional update so a webhook and a page refresh can't both send. Logged as `contract_approval_email`; not retried. Recipients: `CONTRACT_APPROVAL_EMAILS`. *Profile:* initials from the matching GHL user's name, else the email; Sign out moved into its menu. |
 | 2026-12-30 | **Conversation beside the contract form.** `ConversationView` (split out of the drawer in `contact-conversations.tsx`) also renders docked in `conversation-panel.tsx` on the Contracts tab, from 80rem wide; narrower it covers the screen on request. One mounted element for docked / full screen / hidden, so drafts survive. Shown or hidden is remembered in localStorage (`admin-contract-conversation`). A panel that opened by itself loads with `GET …/conversations?peek=1`, which leaves the New reply flag; `POST …/conversations/seen` clears it on first use. Search (`src/lib/ghl/message-search.ts`) filters the loaded messages and marks words with the CSS Custom Highlight API; it covers what GHL returned (the last 100 messages per conversation), and is in the drawer too. The contract form's grids now follow the form's own width (container queries), not the screen's. |
 | 2026-12-30 | **Final balance and invoice links fill in.** `[FINAL BALANCE LINK]` / `[FINAL INVOICE LINK]` (typed in four GHL email snippets) and the portal-only tags `{{opportunity.final_balance_link}}` / `{{opportunity.final_invoice_link}}` fill with the Customer View link of the event's newest sent contract made from a PandaDoc template whose name contains "Final Payment" (`src/lib/contracts/final-payment-link.ts`; templates matched by name, so renaming them breaks it). Balance: only while unpaid (`document.paid` or Paying by check ends it). Invoice: paid or not. The deposit contract is never used as a stand-in. With no match the placeholder stays and Send stays off. In the Salesforce archive, 563 of 1,052 signed 2026 events had a Final Payment document. |
 | 2026-12-30 | **Conversations drawer: full screen, formatted history, snippet placeholders** (asks from the 12-30 meeting). *Full screen:* `SlideOver` size `"wide"` became `"full"` (no max width; closes by X or Escape, as no backdrop shows); thread and reply box split 3:2 from `lg`, bubbles cap at 48rem. *Formatting:* GHL's message list returns email bodies as plain text labelled `text/html`, so `htmlToText` collapsed their line breaks. The list body now goes through `textFromMaybeHtml`, and each email's HTML is read from `/conversations/messages/email/{id}` into `GhlConversationMessage.html` (`sanitizeEmailHtml` → `linkifyHtml` → `messageDisplayHtml`): the newest 40 single emails per conversation, 8 at a time, cached in memory per process (500 emails). A reply whose quoted history is cut, or an email whose fetch fails, shows `body` as text. *Snippets:* the "[Coordinator Name]" that reached a test contact on 12-28 was typed into the EC Welcome Text snippet in GHL, not a tag (fixed there on 12-30). `findSnippetPlaceholders` now finds bracketed notes that came with an inserted snippet, and Send stays disabled until they're gone; brackets the coordinator types are ignored. `{{opportunity.assigned_to}}` / `{{user.*}}` fall back to the contact's assigned GHL user when the event has no coordinator or the card has no portal event, and `{{business.name}}` fills with the contact's company, as GHL does. |

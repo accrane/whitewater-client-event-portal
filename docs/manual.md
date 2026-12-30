@@ -1,6 +1,6 @@
 # Portal Manual
 
-_Last updated: 2026-12-16._
+_Last updated: 2026-12-30._
 
 This is the working guide for the Whitewater event portal: what each screen
 is for, how an event moves from inquiry to event day, and what happens
@@ -525,8 +525,10 @@ sitting in another table.
   the portal shows **Awaiting PandaDoc approval** and the client sees
   *Being finalized* with no sign button. A manager approves it from the
   **Contracts** page, where anything waiting sits at the top of Open with an
-  **Approve in PandaDoc** button; once approved, the portal sends it to the
-  client on the next refresh.
+  **Approve in PandaDoc** button. Danielle and Sarah are emailed when a
+  contract starts waiting, with a button that opens it in PandaDoc, and it
+  shows on every manager's bell. Once approved, the portal sends it to the
+  client on the next refresh and the coordinator's bell says so.
 - **If the manager rejects it** in PandaDoc (with or without a note), the
   portal picks that up on its next refresh: the contract shows
   **Rejected by manager** with a small note icon beside the badge — click
@@ -795,6 +797,29 @@ first. Hover one to see why it's there. A card with nothing to flag has none.
 | **Settings** | Checklist and schedule templates that new events start from. Changes never touch events already set up. |
 | **Companies** | Every company from the Salesforce archive, plus every company that has sent an inquiry through GoHighLevel, whatever its stage. Each one is labelled **Salesforce** or **GoHighLevel**, and you can filter by either or sort by the latest inquiry. Inquiries are grouped by company name, so several people from one company land under one company, and a company already in the archive keeps its Salesforce page with its GoHighLevel inquiries added. Small differences don't matter ("Bank of America", "Bank of America Corp." and "bank of america, inc" are one company), but abbreviations do: "BofA" starts as a different company. To fix that, open the GoHighLevel company and use **Merge into another company**: search for the right company and click **Merge into this**. Its inquiries move over, and future inquiries typed the same way land there too. The company it went into lists it under **Merged names**, with **Undo merge** if it was a mistake. Salesforce companies can't be merged away. An inquiry with no company name goes to the company most people at its work email domain belong to (someone at @bankofamerica.com with the company left blank lands under Bank of America). That only happens when most people at that domain are at one company. Personal addresses (Gmail, Yahoo and so on) never count, and an inquiry with no name and no work domain isn't listed. When companies share an email domain, the company page lists them under **Possibly the same company**, with a merge button. Check first: an event planner's domain can cover several clients. Each inquiry links to its event. Salesforce companies show contacts, booking history and live booking stats. Past events list their PandaDoc documents (contract, additions, final payment) with each one's status; click one to open it in PandaDoc, where you need to be signed in. Dollar values are manager-only. |
 | **SF Migration** | Review Salesforce contacts staged for the move to GHL: pull, search, spot duplicates, approve or exclude. **Booked Salesforce events** shows how many booked events are dated today or later and how many are already in the portal, with **Pull and import** to bring the rest in (see "Events booked in Salesforce"). |
+
+### Notifications (the bell)
+
+The bell at the top of every page shows how many things need your attention.
+Click it for the list, newest first, and click a line to go straight there.
+
+| It says | Who sees it | What clears it |
+| --- | --- | --- |
+| **A client replied** | The event's coordinator (before there's an event, whoever the opportunity is assigned to) | Anyone opening the conversation |
+| **Contract needs approval** | Managers | Approving or rejecting it in PandaDoc |
+| **Contract approved and sent** | The event's coordinator and whoever created the contract | Opening it, or the client signing, or a week passing |
+| **Contract rejected** | The event's coordinator and whoever created the contract | Editing and re-sending it |
+| **Vendors, uploads, checklist sections or a facilitator to review** | The event's coordinator | Reviewing them, or the event being over |
+
+- A client's reply opens the conversation on top of the page you're on, so
+  anything you were filling in is still there when you close it.
+- The bell is always about your own events, even when **Viewing** shows
+  someone else's. Managers also get replies and reviews that have no
+  coordinator yet.
+- It checks for new items every minute while the page is in front of you.
+
+The round button with your initials, beside the bell, shows which login
+you're using and has **Sign out**.
 
 ### Whose work you're looking at (coordinators)
 
