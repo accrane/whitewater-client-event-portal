@@ -29,6 +29,12 @@
   --whitewater-red: #ba0d30;
 }
 
+/* Words found by the conversation search. */
+::highlight(conversation-search) {
+  background-color: #fde047;
+  color: #171717;
+}
+
 /* ---------- Admin: shared shape tokens for every theme ---------- */
 [data-theme] {
   --radius-sm: 0.25rem;

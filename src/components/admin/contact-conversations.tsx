@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -22,6 +23,11 @@ import {
   findSnippetPlaceholders,
   findUnfilledMergeTags,
 } from "@/lib/ghl/snippet-merge-tags";
+import {
+  findWordRanges,
+  messageMatches,
+  searchWords,
+} from "@/lib/ghl/message-search";
 import { splitMessageLinks } from "@/lib/ghl/message-links";
 import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 
@@ -32,7 +38,8 @@ import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 // emails end with a GHL email signature unless the coordinator unticks it.
 // The drawer covers the screen. On wide screens it is two columns, thread left
 // (the larger) and reply box right; narrower, the reply box sits under the
-// thread.
+// thread. The same view also sits docked beside the contract form
+// (conversation-panel.tsx), where the reply box stays folded until asked for.
 
 type DrawerMessage = {
   id: string;
@@ -200,26 +207,35 @@ export function ContactConversationsButton({
       </Tooltip>
       )}
       {open && contactId ? (
-        <ConversationsDrawer
-          contactId={contactId}
-          contactName={contactName}
-          eventId={eventId}
-          onClose={close}
-          onLoaded={onConversationLoaded}
-          opportunityId={opportunityId}
-        />
+        <SlideOver onClose={close} size="full">
+          {(requestClose) => (
+            <ConversationView
+              contactId={contactId}
+              contactName={contactName}
+              eventId={eventId}
+              onClose={requestClose}
+              onLoaded={onConversationLoaded}
+              opportunityId={opportunityId}
+            />
+          )}
+        </SlideOver>
       ) : null}
     </>
   );
 }
 
-function ConversationsDrawer({
+// Header, thread and reply box, filling a flex column its parent provides.
+export function ConversationView({
   contactId,
   contactName,
   eventId,
   onClose,
   onLoaded,
   opportunityId,
+  docked = false,
+  active = true,
+  seen = true,
+  onToggleSize,
 }: {
   contactId: string;
   contactName: string | null;
@@ -227,6 +243,15 @@ function ConversationsDrawer({
   onClose: () => void;
   onLoaded?: () => void;
   opportunityId?: string;
+  // In a side panel: one column at any screen width, reply box folded.
+  docked?: boolean;
+  // False while the parent keeps the view mounted but hidden.
+  active?: boolean;
+  // False while a panel that opened by itself hasn't been used: the client's
+  // reply then stays flagged as new.
+  seen?: boolean;
+  // Switches between docked and full screen, where both exist.
+  onToggleSize?: () => void;
 }) {
   // Latest callback without making loadConversations (and its effect) re-run
   // whenever the parent re-renders.
@@ -280,7 +305,30 @@ function ConversationsDrawer({
   const [templates, setTemplates] = useState<MessageTemplates | null>(null);
   const [templatesError, setTemplatesError] = useState<string | null>(null);
 
-  const threadEndRef = useRef<HTMLDivElement>(null);
+  const [replyOpen, setReplyOpen] = useState(false);
+  const composing = !docked || replyOpen;
+
+  const [search, setSearch] = useState("");
+  const words = useMemo(() => searchWords(search), [search]);
+
+  // When the loaded history was read; clearing the "New reply" flag up to
+  // that moment waits until the panel is used.
+  const [unseenReadAt, setUnseenReadAt] = useState<string | null>(null);
+  const seenRef = useRef(seen);
+  useEffect(() => {
+    seenRef.current = seen;
+  });
+  useEffect(() => {
+    if (!seen || !unseenReadAt) return;
+    // Missing this only leaves the flag up a little longer.
+    void fetch(`/api/ghl/contacts/${contactId}/conversations/seen`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ readAt: unseenReadAt }),
+    }).catch(() => undefined);
+  }, [seen, unseenReadAt, contactId]);
+
+  const threadRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const emailEditorRef = useRef<EmailEditorHandle>(null);
   // The picker follows the contact's last inbound message once, on the
@@ -291,10 +339,14 @@ function ConversationsDrawer({
   // so the initial effect never sets state synchronously.
   const loadConversations = useCallback(async () => {
     try {
-      const res = await fetch(`/api/ghl/contacts/${contactId}/conversations`);
+      const peek = !seenRef.current;
+      const res = await fetch(
+        `/api/ghl/contacts/${contactId}/conversations${peek ? "?peek=1" : ""}`,
+      );
       const data = (await res.json()) as {
         conversations?: DrawerConversation[];
         dnd?: ContactDnd;
+        readAt?: string;
         error?: string;
       };
       if (!res.ok) {
@@ -302,6 +354,7 @@ function ConversationsDrawer({
       }
       const list = data.conversations ?? [];
       setConversations(list);
+      setUnseenReadAt(peek ? (data.readAt ?? null) : null);
       const nextDnd = data.dnd ?? { all: false, sms: false, email: false };
       setDnd(nextDnd);
       setChannel((current) => {
@@ -369,14 +422,66 @@ function ConversationsDrawer({
     })();
   }, [loadConversations, loadTemplates]);
 
-  // Land at the latest message once the thread renders.
+  // Land at the latest message once the thread renders (or is first shown),
+  // and go back to the same place after a search or after being hidden. Only the thread scrolls: scrollIntoView would move the page behind a
+  // docked panel too.
+  const searching = words.length > 0;
+  const landedOn = useRef<DrawerConversation[] | null>(null);
+  const readingAt = useRef(0);
   useEffect(() => {
-    if (!loading) {
-      threadEndRef.current?.scrollIntoView({ block: "end" });
+    const thread = threadRef.current;
+    if (loading || !active || !thread || searching) return;
+    if (landedOn.current === conversations) {
+      thread.scrollTop = readingAt.current;
+      return;
     }
-  }, [loading, conversations]);
+    landedOn.current = conversations;
+    thread.scrollTop = thread.scrollHeight;
+  }, [loading, active, searching, conversations]);
 
   const allMessages = conversations.flatMap((c) => c.messages);
+  const shownMessages = words.length
+    ? allMessages.filter((message) => messageMatches(message, words))
+    : allMessages;
+
+  // Marks the searched words. The browser paints them over the text as it
+  // stands, so a formatted email's own markup is never touched; one without
+  // support just shows the matching messages unmarked.
+  useEffect(() => {
+    const thread = threadRef.current;
+    if (!thread || typeof Highlight === "undefined" || !CSS.highlights) return;
+    if (!words.length) return;
+    const ranges: Range[] = [];
+    for (const element of thread.querySelectorAll("[data-message-text]")) {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (const [start, end] of findWordRanges(node.textContent ?? "", words)) {
+          const range = new Range();
+          range.setStart(node, start);
+          range.setEnd(node, end);
+          ranges.push(range);
+        }
+      }
+    }
+    CSS.highlights.set("conversation-search", new Highlight(...ranges));
+    return () => {
+      CSS.highlights.delete("conversation-search");
+    };
+  }, [words, conversations]);
+
+  // From a search result back to the whole thread, at that message.
+  const showInThread = (messageId: string) => {
+    setSearch("");
+    requestAnimationFrame(() => {
+      const thread = threadRef.current;
+      const target = thread?.querySelector(
+        `[data-message-id="${CSS.escape(messageId)}"]`,
+      );
+      if (!thread || !target) return;
+      thread.scrollTop +=
+        target.getBoundingClientRect().top - thread.getBoundingClientRect().top - 12;
+    });
+  };
   const lastEmail = [...allMessages]
     .reverse()
     .find((m) => m.messageType.includes("EMAIL"));
@@ -505,35 +610,87 @@ function ConversationsDrawer({
       ? { ok: false, error: templatesError }
       : null;
 
+  const hasDraft = Boolean((channel === "Email" ? emailText : body).trim());
+
   return (
-    <SlideOver onClose={onClose} size="full">
-      {(requestClose) => (
         <>
-        <header className="flex items-start justify-between gap-3 border-b border-slate-200 p-5">
-          <div>
+        <header
+          className={`flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 ${
+            docked ? "px-4 py-3" : "p-5"
+          }`}
+        >
+          <div className="min-w-0">
             <p className="type-label text-slate-500">
               Conversations
             </p>
-            <h2 className="mt-0.5 text-lg font-semibold text-slate-950">
+            <h2
+              className={`mt-0.5 truncate font-semibold text-slate-950 ${docked ? "text-base" : "text-lg"}`}
+            >
               {contactName || "Event contact"}
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Synced live from GoHighLevel. Replies send through GHL and stay
-              in the same thread.
-            </p>
-            <div className="mt-2">
-              <FollowUpPauseButton
-                contactId={contactId}
-                contactName={contactName}
-                eventId={eventId}
-              />
-            </div>
+            {docked ? null : (
+              <>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Synced live from GoHighLevel. Replies send through GHL and stay
+                  in the same thread.
+                </p>
+                <div className="mt-2">
+                  <FollowUpPauseButton
+                    contactId={contactId}
+                    contactName={contactName}
+                    eventId={eventId}
+                  />
+                </div>
+              </>
+            )}
           </div>
-          <SlideOverCloseButton onClick={requestClose} />
+          <div className="flex shrink-0 items-center gap-1">
+            {onToggleSize ? (
+              <button
+                className={buttonClasses("ghost", "sm")}
+                onClick={onToggleSize}
+                type="button"
+              >
+                {docked ? "Full screen" : "Back to side by side"}
+              </button>
+            ) : null}
+            <SlideOverCloseButton onClick={onClose} />
+          </div>
         </header>
 
-        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-5 [scrollbar-color:var(--color-slate-400)_transparent] lg:flex-[3]">
+        <div className={`flex min-h-0 flex-1 flex-col ${docked ? "" : "lg:flex-row"}`}>
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${docked ? "" : "lg:flex-[3]"}`}>
+        <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-4 py-2">
+          <input
+            aria-label="Search this conversation"
+            className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-800"
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              // Escape clears the search first, before closing anything.
+              if (event.key === "Escape" && search) {
+                event.stopPropagation();
+                setSearch("");
+              }
+            }}
+            placeholder="Search messages (guests, parking, BBQ…)"
+            type="search"
+            value={search}
+          />
+          <span aria-live="polite" className="shrink-0 text-xs text-slate-500">
+            {words.length && !loading
+              ? `${shownMessages.length} of ${allMessages.length}`
+              : ""}
+          </span>
+        </div>
+        <div
+          className={`min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-slate-50 [scrollbar-color:var(--color-slate-400)_transparent] ${docked ? "p-3" : "p-5"}`}
+          onScroll={(event) => {
+            if (active && !searching) readingAt.current = event.currentTarget.scrollTop;
+          }}
+          ref={threadRef}
+          // Reachable by keyboard, so it can be scrolled without a mouse.
+          tabIndex={0}
+        >
           {loading ? (
             <p className="text-sm text-slate-500">Loading conversations…</p>
           ) : loadError ? (
@@ -544,14 +701,19 @@ function ConversationsDrawer({
             <p className="text-sm text-slate-500">
               No email or SMS history with this contact yet.
             </p>
+          ) : shownMessages.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              No messages have {words.length === 1 ? "that word" : "all of those words"}.
+            </p>
           ) : (
-            allMessages.map((message) => (
+            shownMessages.map((message) => (
               <div
+                data-message-id={message.id}
                 className={`flex ${message.direction === "outbound" ? "justify-end" : "justify-start"}`}
                 key={message.id}
               >
                 <div
-                  className={`max-w-[min(85%,48rem)] min-w-[60%] overflow-hidden rounded-2xl text-sm ${
+                  className={`${docked ? "max-w-[94%]" : "max-w-[min(85%,48rem)]"} min-w-[60%] overflow-hidden rounded-2xl text-sm ${
                     message.direction === "outbound"
                       ? "rounded-br-md bg-slate-900 text-slate-100"
                       : "rounded-bl-md border border-slate-200 bg-white text-slate-800"
@@ -572,7 +734,7 @@ function ConversationsDrawer({
                       {formatMessageDate(message.dateAdded)}
                     </span>
                   </p>
-                  <div className="px-4 py-3">
+                  <div className="px-4 py-3" data-message-text>
                     {message.subject ? (
                       <p className="mb-1.5 text-xs font-semibold">
                         {message.subject}
@@ -597,14 +759,51 @@ function ConversationsDrawer({
                       </p>
                     )}
                   </div>
+                  {words.length ? (
+                    <button
+                      className="block px-4 pb-3 text-xs font-semibold underline underline-offset-2"
+                      onClick={() => showInThread(message.id)}
+                      type="button"
+                    >
+                      Show in conversation
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ))
           )}
-          <div ref={threadEndRef} />
+        </div>
         </div>
 
-        <footer className="flex min-w-0 flex-col gap-2 border-t border-slate-200 p-4 lg:min-h-0 lg:flex-[2] lg:overflow-y-auto lg:border-l lg:border-t-0 lg:p-5">
+        {docked ? (
+          <div className="flex shrink-0 items-center justify-between gap-2 border-t border-slate-200 px-4 py-2">
+            <button
+              aria-expanded={replyOpen}
+              className={buttonClasses(replyOpen ? "ghost" : "secondary", "sm")}
+              onClick={() => setReplyOpen((value) => !value)}
+              type="button"
+            >
+              {replyOpen ? "Hide reply" : hasDraft ? "Continue reply" : "Reply"}
+            </button>
+            <button
+              className={buttonClasses("ghost", "sm")}
+              onClick={() => void loadConversations()}
+              type="button"
+            >
+              Check for new messages
+            </button>
+          </div>
+        ) : null}
+        {/* Hidden rather than unmounted, so a draft survives folding. */}
+        <footer
+          className={
+            !composing
+              ? "hidden"
+              : docked
+                ? "flex min-w-0 shrink-0 flex-col gap-2 px-4 pb-4"
+                : "flex min-w-0 flex-col gap-2 border-t border-slate-200 p-4 lg:min-h-0 lg:flex-[2] lg:overflow-y-auto lg:border-l lg:border-t-0 lg:p-5"
+          }
+        >
           {sendError ? (
             <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
               {sendError}
@@ -654,6 +853,7 @@ function ConversationsDrawer({
 
           <div className="flex flex-wrap items-center gap-2">
             <InsertMenu
+              opensUp={docked}
               emptyLabel={`No ${channel === "SMS" ? "SMS" : "email"} snippets in GHL yet.`}
               label="Insert snippet"
               list={snippetList}
@@ -677,7 +877,13 @@ function ConversationsDrawer({
 
           {/* Hidden rather than unmounted, so an email draft survives a
               switch to SMS and back. */}
-          <div className={channel === "Email" ? "flex min-h-0 flex-col lg:flex-1" : "hidden"}>
+          <div className={
+              channel !== "Email"
+                ? "hidden"
+                : docked
+                  ? "flex h-60 min-h-0 flex-col"
+                  : "flex min-h-0 flex-col lg:flex-1"
+            }>
             <EmailEditor
               onChange={changeEmailHtml}
               placeholder={`Reply to ${contactName || "the contact"} by email…`}
@@ -686,7 +892,9 @@ function ConversationsDrawer({
           </div>
           {channel === "SMS" ? (
             <textarea
-              className="min-h-20 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm leading-6 text-slate-800 lg:min-h-48 lg:flex-1 lg:resize-none"
+              className={`w-full rounded-lg border border-slate-300 px-3 py-2 text-sm leading-6 text-slate-800 ${
+                docked ? "h-32 resize-none" : "min-h-20 lg:min-h-48 lg:flex-1 lg:resize-none"
+              }`}
               onChange={(e) => changeBody(e.target.value)}
               placeholder={`Reply to ${contactName || "the contact"} by text…`}
               ref={bodyRef}
@@ -741,8 +949,6 @@ function ConversationsDrawer({
         </footer>
         </div>
         </>
-      )}
-    </SlideOver>
   );
 }
 
@@ -805,6 +1011,7 @@ function InsertMenu<T extends { id: string }>({
   emptyLabel,
   onPick,
   onRefresh,
+  opensUp = false,
   renderItem,
   searchText,
 }: {
@@ -813,6 +1020,8 @@ function InsertMenu<T extends { id: string }>({
   emptyLabel: string;
   onPick: (item: T) => void;
   onRefresh: () => void;
+  // Always upward, for a reply box at the foot of a side panel.
+  opensUp?: boolean;
   renderItem: (item: T) => ReactNode;
   searchText: (item: T) => string;
 }) {
@@ -858,7 +1067,9 @@ function InsertMenu<T extends { id: string }>({
       </button>
       {open ? (
         <div
-          className="absolute bottom-full left-0 z-10 mb-1 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white shadow-xl lg:bottom-auto lg:top-full lg:mb-0 lg:mt-1 lg:w-96"
+          className={`absolute bottom-full left-0 z-10 mb-1 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white shadow-xl ${
+            opensUp ? "" : "lg:bottom-auto lg:top-full lg:mb-0 lg:mt-1 lg:w-96"
+          }`}
           // Escape closes just this menu, not the whole drawer.
           onKeyDown={(event) => {
             if (event.key === "Escape") {
@@ -878,7 +1089,7 @@ function InsertMenu<T extends { id: string }>({
               value={query}
             />
           </div>
-          <div className="max-h-64 overflow-y-auto py-1 lg:max-h-96">
+          <div className={`overflow-y-auto py-1 ${opensUp ? "max-h-48" : "max-h-64 lg:max-h-96"}`}>
             {list === null ? (
               <p className="px-3 py-2 text-xs text-slate-500">Loading…</p>
             ) : !list.ok ? (

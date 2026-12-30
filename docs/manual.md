@@ -401,6 +401,25 @@ add the **items and prices** it covers (below), confirm the recipient
 (prefilled from the GHL contact), and click **Create and send**. The client
 signs it inside their portal (Step 6). Nothing goes through GHL.
 
+**The conversation beside the form.** On a wide screen, the client's emails
+and texts open to the right of the form when you start or edit a contract,
+so you can fill it in while you read them.
+
+- **Search messages** shows only the messages with every word you type, with
+  the words highlighted. **Show in conversation** takes you back to the whole
+  thread at that message.
+- **Reply** opens the usual reply box, with snippets. The contract you're
+  filling in stays as it is.
+- **Full screen** gives the large view; **Back to side by side** returns.
+- **Hide conversation** closes it, and the portal remembers that choice for
+  your next contract in the same browser. **Show conversation** brings it
+  back, and also works with no contract form open. A reply you started is
+  kept until you leave the page.
+- When the panel opens by itself, a **New reply** flag on the pipeline stays
+  until you click in the panel or scroll it.
+- On a smaller screen it doesn't open by itself. **Show conversation** opens
+  it over the form, and closing it brings the form back.
+
 **Items and prices.** Once you pick a template, the form shows the same
 tables the template has in PandaDoc, under the same headings — for example
 **Item**, **Rentals**, and **Food & Beverage Items**. Put each item in the

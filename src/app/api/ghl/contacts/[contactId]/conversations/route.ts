@@ -26,7 +26,8 @@ import { sanitizeEmailHtml } from "@/lib/html/sanitize";
 // assigned user gets none. An optional eventId in the POST body links the
 // integration log row to a portal event when the drawer was opened from one.
 // Opening the drawer (or replying) clears the pipeline's "New reply" flag for
-// the contact.
+// the contact. A panel that opens by itself (Contracts tab) loads with ?peek=1
+// instead, which leaves the flag for ./seen to clear once it is used.
 
 const NO_DND: GhlContactDnd = { all: false, sms: false, email: false };
 
@@ -43,7 +44,7 @@ function senderFor(email: string | null, ghlUsers: GhlUser[]): EmailSender | nul
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ contactId: string }> },
 ) {
   try {
@@ -56,8 +57,10 @@ export async function GET(
       listContactConversations(contactId),
       fetchGhlContact(contactId),
     ]);
-    after(() => markContactRepliesSeen(contactId, readAt));
-    return Response.json({ conversations, dnd: contact?.dnd ?? NO_DND });
+    if (new URL(request.url).searchParams.get("peek") !== "1") {
+      after(() => markContactRepliesSeen(contactId, readAt));
+    }
+    return Response.json({ conversations, dnd: contact?.dnd ?? NO_DND, readAt });
   } catch (error) {
     return calendarErrorResponse(error);
   }

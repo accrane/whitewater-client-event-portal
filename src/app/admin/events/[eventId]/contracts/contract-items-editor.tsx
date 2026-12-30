@@ -169,7 +169,7 @@ function OptionsTable({
       <legend className="px-1 text-sm font-semibold text-slate-800">
         {table.heading}
       </legend>
-      <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+      <div className="grid gap-x-6 gap-y-2 @lg:grid-cols-2">
         {rows.map((row) =>
           row.optional ? (
             <label
@@ -309,7 +309,7 @@ function PricedTable({
                     className="rounded-lg border border-slate-200 p-3"
                     key={row.key}
                   >
-                    <div className="grid gap-2 sm:grid-cols-[2fr_2fr_70px_110px_auto] sm:items-start">
+                    <div className="grid gap-2 @sm:grid-cols-[minmax(0,1fr)_70px_100px_auto] @sm:items-start @2xl:grid-cols-[2fr_2fr_70px_110px_auto]">
                       {locked ? (
                         <div className="px-1 py-2 text-sm">
                           <span className="font-medium text-slate-800">
@@ -333,12 +333,16 @@ function PricedTable({
                           value={row.name}
                         />
                       )}
-                      <DescriptionField
-                        onChange={(description) =>
-                          updateRow(section.key, row.key, { description })
-                        }
-                        value={row.description}
-                      />
+                      {/* Its own line under the item where the form is
+                          narrow (conversation open beside it). */}
+                      <div className="@sm:order-last @sm:col-span-full @2xl:order-none @2xl:col-span-1">
+                        <DescriptionField
+                          onChange={(description) =>
+                            updateRow(section.key, row.key, { description })
+                          }
+                          value={row.description}
+                        />
+                      </div>
                       <input
                         aria-label="Quantity"
                         className={inputClass}
@@ -581,7 +585,7 @@ function CatalogPicker({
 
   return (
     <div className="mt-2 rounded-lg border border-slate-300 bg-slate-50 p-3">
-      <div className="grid gap-2 sm:grid-cols-[1fr_220px]">
+      <div className="grid gap-2 @lg:grid-cols-[1fr_220px]">
         <input
           aria-label="Search the catalog"
           autoFocus

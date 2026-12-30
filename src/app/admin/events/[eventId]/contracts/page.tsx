@@ -102,6 +102,7 @@ export default async function AdminContractsPage({
           name: event.contactName,
           email: event.contactEmail,
         }}
+        ghlContactId={event.ghlContactId}
         contracts={contracts}
         defaultName={defaultContractName({
           eventDate: event.eventDate,

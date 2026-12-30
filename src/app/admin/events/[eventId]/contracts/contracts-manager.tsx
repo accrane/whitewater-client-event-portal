@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 
 import { Button, buttonClasses } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ConversationPanel } from "@/components/admin/conversation-panel";
 import { ContractReviewNotesButton } from "@/components/admin/contract-review-notes";
 import { StatusBadge, type BadgeTone } from "@/components/ui/status-badge";
 import type { ContractTemplateOptions } from "@/lib/admin/contracts";
@@ -35,6 +36,8 @@ import {
 } from "./actions";
 import { ContractItemsEditor, type CatalogState } from "./contract-items-editor";
 import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
+import { useLocalStorageValue } from "@/lib/use-local-storage";
+import { useMediaQuery } from "@/lib/use-media-query";
 
 // Contracts tab body: the event's contract history (newest first) and the
 // contract form — name, template, terms, the items (from the PandaDoc
@@ -42,7 +45,8 @@ import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 // recipient. Creating one builds and sends the PandaDoc document
 // server-side; the client then signs it from their portal. Unsigned
 // contracts can be edited in place: same form, prefilled, and the document
-// is updated and re-sent.
+// is updated and re-sent. While a form is open the client's conversation sits
+// beside it, so the details can be read off their messages.
 
 type ContractsManagerProps = {
   eventId: string;
@@ -52,6 +56,8 @@ type ContractsManagerProps = {
   contracts: EventContract[];
   templateOptions: ContractTemplateOptions;
   contacts: { name: string | null; email: string | null };
+  // The client's GHL contact, whose conversation shows beside the form.
+  ghlContactId: string | null;
   portalLaunched: boolean;
   // Event day line ("Friday, November 20th - 9:45am arrival") offered as the
   // first items group's sub-heading on a new contract.
@@ -96,14 +102,52 @@ export function ContractsManager({
   contracts,
   templateOptions,
   contacts,
+  ghlContactId,
   portalLaunched,
   defaultSectionTitle,
   sectionSuggestions,
 }: ContractsManagerProps) {
   const [showForm, setShowForm] = useState(contracts.length === 0);
+  const [editingIds, setEditingIds] = useState<string[]>([]);
+  const formOpen =
+    showForm || contracts.some((contract) => editingIds.includes(contract.id));
+
+  // On a wide screen the conversation comes with an open form unless this
+  // person hid it last time; with no form open it is shown on request. On a
+  // narrower one it would cover the form, so it only ever opens on request.
+  const wide = useMediaQuery("(min-width: 80rem)");
+  const [besideForm, setBesideForm] = useLocalStorageValue(
+    "admin-contract-conversation",
+    "shown",
+  );
+  const [requested, setRequested] = useState(false);
+  const conversationVisible =
+    Boolean(ghlContactId) &&
+    (requested || (wide && formOpen && besideForm !== "hidden"));
+  const [engaged, setEngaged] = useState(false);
+  // Loaded the first time it shows, then kept so a drafted reply isn't lost.
+  const [conversationMounted, setConversationMounted] = useState(false);
+  if (conversationVisible && !conversationMounted) setConversationMounted(true);
+
+  const showConversation = () => {
+    setEngaged(true);
+    if (wide && formOpen) setBesideForm("shown");
+    else setRequested(true);
+  };
+  const hideConversation = useCallback(() => {
+    setRequested(false);
+    if (wide && formOpen) setBesideForm("hidden");
+  }, [wide, formOpen, setBesideForm]);
 
   return (
-    <div className="space-y-6">
+    <div
+      className={
+        conversationVisible && wide
+          ? "grid grid-cols-[minmax(0,3fr)_minmax(24rem,2fr)] items-start gap-6"
+          : undefined
+      }
+    >
+    <div className="min-w-0 space-y-6">
       {!portalLaunched ? (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           The client portal isn&apos;t launched yet. Contracts can be created
@@ -116,11 +160,23 @@ export function ContractsManager({
         <h2 className="text-lg font-semibold text-slate-950">
           Contracts{contracts.length ? ` (${contracts.length})` : ""}
         </h2>
-        {!showForm ? (
-          <Button onClick={() => setShowForm(true)} size="sm">
-            New contract
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            aria-pressed={conversationVisible}
+            className={buttonClasses("secondary", "sm")}
+            disabled={!ghlContactId}
+            onClick={conversationVisible ? hideConversation : showConversation}
+            title={ghlContactId ? undefined : "No GHL contact linked"}
+            type="button"
+          >
+            {conversationVisible ? "Hide conversation" : "Show conversation"}
+          </button>
+          {!showForm ? (
+            <Button onClick={() => setShowForm(true)} size="sm">
+              New contract
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {showForm ? (
@@ -151,30 +207,54 @@ export function ContractsManager({
           {contracts.map((contract) => (
             <ContractCard
               contract={contract}
+              editing={editingIds.includes(contract.id)}
               eventId={eventId}
               key={contract.id}
+              onEditingChange={(editing) =>
+                setEditingIds((current) =>
+                  editing
+                    ? [...current, contract.id]
+                    : current.filter((id) => id !== contract.id),
+                )
+              }
               sectionSuggestions={sectionSuggestions}
             />
           ))}
         </ul>
       )}
     </div>
+    {conversationMounted && ghlContactId ? (
+      <ConversationPanel
+        contactId={ghlContactId}
+        contactName={contacts.name}
+        engaged={engaged}
+        eventId={eventId}
+        onClose={hideConversation}
+        onEngage={() => setEngaged(true)}
+        visible={conversationVisible}
+        wide={wide}
+      />
+    ) : null}
+    </div>
   );
 }
 
 function ContractCard({
   contract,
+  editing,
   eventId,
+  onEditingChange,
   sectionSuggestions,
 }: {
   contract: EventContract;
+  editing: boolean;
   eventId: string;
+  onEditingChange: (editing: boolean) => void;
   sectionSuggestions: string[];
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [editing, setEditing] = useState(false);
 
   const removable =
     ["draft", "creating", "error"].includes(contract.status) &&
@@ -189,7 +269,7 @@ function ContractCard({
         <ContractForm
           contract={contract}
           eventId={eventId}
-          onDone={() => setEditing(false)}
+          onDone={() => onEditingChange(false)}
           sectionSuggestions={sectionSuggestions}
         />
       </li>
@@ -323,7 +403,7 @@ function ContractCard({
             disabled={pending}
             onClick={() => {
               setError(null);
-              setEditing(true);
+              onEditingChange(true);
             }}
             type="button"
           >
@@ -825,7 +905,7 @@ function ContractForm(props: ContractFormProps) {
 
   return (
     <form
-      className="space-y-5 rounded-xl border border-slate-200 bg-white p-5"
+      className="@container space-y-5 rounded-xl border border-slate-200 bg-white p-5"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
@@ -857,7 +937,7 @@ function ContractForm(props: ContractFormProps) {
         </p>
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 @lg:grid-cols-2">
         <label className="block text-sm">
           <span className="font-semibold text-slate-700">Contract name</span>
           <input
@@ -930,7 +1010,7 @@ function ContractForm(props: ContractFormProps) {
         tables={tables}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 @lg:grid-cols-2">
         <label className="block text-sm">
           <span className="font-semibold text-slate-700">Recipient name</span>
           <input
