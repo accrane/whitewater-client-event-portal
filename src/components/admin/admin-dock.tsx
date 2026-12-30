@@ -264,7 +264,7 @@ export function AdminDock({ userEmail, role, showAdminNav }: AdminDockProps) {
     <>
       {/* Mobile top bar: hamburger sits on the left, matching the side the
           drawer slides out from; the mark is centered on its own. */}
-      <header className="sticky top-0 z-30 flex h-12 items-center border-b border-slate-200 bg-[var(--background)] px-3 lg:hidden">
+      <header className="sticky top-0 z-30 flex h-12 items-center border-b border-slate-200 bg-[var(--chrome)] px-3 lg:hidden">
         <button
           aria-expanded={drawerOpen}
           aria-label="Open navigation"
@@ -283,7 +283,7 @@ export function AdminDock({ userEmail, role, showAdminNav }: AdminDockProps) {
           className="absolute left-1/2 -translate-x-1/2"
           href="/admin"
         >
-          <WhitewaterMark className="h-5 w-auto text-[var(--whitewater-red)]" />
+          <WhitewaterMark className="h-5 w-auto text-[var(--brand-mark)]" />
         </Link>
         <div className="ml-auto flex items-center gap-2">
           <NotificationBell />
@@ -302,12 +302,12 @@ export function AdminDock({ userEmail, role, showAdminNav }: AdminDockProps) {
           <div
             aria-label="Admin navigation"
             aria-modal="true"
-            className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-[var(--background)] shadow-2xl"
+            className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col border-r border-slate-200 bg-[var(--chrome)] shadow-2xl"
             role="dialog"
           >
             <div className="flex h-12 items-center justify-between border-b border-slate-200 px-4">
               <Link className="flex items-center gap-2.5" href="/admin">
-                <WhitewaterMark className="h-5 w-auto text-[var(--whitewater-red)]" />
+                <WhitewaterMark className="h-5 w-auto text-[var(--brand-mark)]" />
                 <span className="text-sm font-semibold text-slate-950">
                   Coordinator Admin
                 </span>
@@ -350,7 +350,7 @@ export function AdminDock({ userEmail, role, showAdminNav }: AdminDockProps) {
         onMouseLeave={endPeek}
       >
         <div
-          className={`absolute inset-y-0 left-0 flex flex-col overflow-hidden border-r border-slate-200 bg-[var(--background)] transition-[width,box-shadow] duration-200 ${
+          className={`absolute inset-y-0 left-0 flex flex-col overflow-hidden border-r border-slate-200 bg-[var(--chrome)] transition-[width,box-shadow] duration-200 ${
             collapsed ? "w-12" : "w-56"
           } ${flyingOut ? "shadow-xl" : ""}`}
         >
@@ -362,7 +362,7 @@ export function AdminDock({ userEmail, role, showAdminNav }: AdminDockProps) {
             href="/admin"
             title="Coordinator Admin"
           >
-            <WhitewaterMark className="h-5 w-auto shrink-0 text-[var(--whitewater-red)]" />
+            <WhitewaterMark className="h-5 w-auto shrink-0 text-[var(--brand-mark)]" />
             {collapsed ? null : (
               <span className="truncate text-sm font-semibold text-slate-950">
                 Coordinator Admin
@@ -593,7 +593,7 @@ export function AdminTopBar({
   const showTitle = !section || section.label !== title;
 
   return (
-    <header className="sticky top-0 z-20 hidden h-12 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-[var(--background)] px-4 lg:flex">
+    <header className="sticky top-0 z-20 hidden h-12 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-[var(--chrome)] px-4 lg:flex">
       <nav
         aria-label="Breadcrumb"
         className="flex min-w-0 items-center gap-2 text-[13px]"

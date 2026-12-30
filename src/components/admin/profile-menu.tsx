@@ -38,7 +38,7 @@ export function ProfileMenu({ email, role }: { email: string; role: PortalRole }
         aria-expanded={open}
         aria-haspopup="true"
         aria-label={`Account: ${name ?? email}`}
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--whitewater-red)] text-xs font-semibold text-[#ffffff] transition hover:opacity-90"
+        className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--avatar)] text-xs font-semibold text-[var(--avatar-foreground)] transition hover:opacity-90"
         onClick={() => setOpen(!open)}
         title={name ?? email}
         type="button"

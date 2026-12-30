@@ -11,7 +11,8 @@
  *
  * The admin look follows a developer-tool register (Supabase, Linear,
  * Vercel): neutral grays, hairline borders, small radii, no panel shadows,
- * one green brand accent used for actions and positive status.
+ * one green brand accent used for actions and positive status. The dark and
+ * forest palettes match Bandito's (upperpond, web/src/app/globals.css).
  */
 :root {
   --background: #f8fafc;
@@ -25,8 +26,12 @@
   --brand-foreground: #ffffff;
   --ring: #2563eb;
 
-  /* Whitewater brand red (whitewater.org); used for the "W" mark only. */
+  /* Whitewater brand red (whitewater.org). The "W" mark and the profile
+     button use it unless a theme below picks its own color. */
   --whitewater-red: #ba0d30;
+  --brand-mark: var(--whitewater-red);
+  --avatar: var(--whitewater-red);
+  --avatar-foreground: #ffffff;
 }
 
 /* Words found by the conversation search. */
@@ -43,6 +48,9 @@
   --radius-xl: 0.5rem;
   --radius-2xl: 0.5rem;
   --radius-3xl: 0.75rem;
+
+  /* The rail and top bar. Matches the page unless a theme lifts it. */
+  --chrome: var(--background);
 }
 
 /* ---------- Admin: light ---------- */
@@ -70,29 +78,34 @@
   --ring: #15825a;
 }
 
-/* ---------- Admin: dark ---------- */
+/* ---------- Admin: dark ----------
+ * Navy-slate neutrals taken from SpinupWP's dark UI instead of grey-black:
+ * #0C101C page, #161B27 panels and navigation, #1F2430 raised rows, #272C38 borders. */
 [data-theme="dark"] {
-  --background: #171717;
-  --foreground: #ededed;
-  --color-white: #1c1c1c;
-  --color-slate-50: #212121;
-  --color-slate-100: #262626;
-  --color-slate-200: #2e2e2e;
-  --color-slate-300: #3e3e3e;
-  --color-slate-400: #6b6b6b;
-  --color-slate-500: #898989;
-  --color-slate-600: #a8a8a8;
-  --color-slate-700: #c4c4c4;
-  --color-slate-800: #dcdcdc;
-  --color-slate-900: #ededed;
-  --color-slate-950: #fafafa;
+  --background: #0c101c;
+  --chrome: #161b27;
+  --foreground: #eceef2;
+  --color-white: #161b27;
+  --color-slate-50: #1b202c;
+  --color-slate-100: #1f2430;
+  --color-slate-200: #272c38;
+  --color-slate-300: #363b48;
+  --color-slate-400: #6b7385;
+  --color-slate-500: #8a91a1;
+  --color-slate-600: #a9afbc;
+  --color-slate-700: #c5cad4;
+  --color-slate-800: #dde0e7;
+  --color-slate-900: #eceef2;
+  --color-slate-950: #f8f9fb;
 
   --brand: #3ecf8e;
   --brand-hover: #5fd9a3;
   --brand-border: #35b57c;
   --brand-foreground: #062a1b;
   --ring: #3ecf8e;
-  --whitewater-red: #e0213f;
+  --brand-mark: #fafafa;
+  --avatar: var(--brand);
+  --avatar-foreground: var(--brand-foreground);
 
   /* Accent scales inverted: light tint surfaces become dark tints and dark
      accent text becomes light, so banner/badge tiles stay readable. */
@@ -124,62 +137,113 @@
   --color-sky-100: #0c3a55;
   --color-sky-200: #0e5a80;
   --color-sky-900: #e0f2fe;
+
+  /* Shades the portal also uses that Bandito leaves at Tailwind's defaults. */
+  --color-amber-400: #d97706;
+  --color-amber-950: #fffbeb;
+  --color-emerald-400: #2fae76;
+  --color-emerald-900: #d1f7e4;
+  --color-red-100: #451a1a;
+  --color-red-300: #b03a3a;
+  --color-red-400: #dc5050;
+  --color-red-800: #fecaca;
+  --color-red-900: #fee2e2;
+  --color-rose-100: #4a1826;
+  --color-rose-200: #7c2540;
+  --color-rose-300: #b0375a;
+  --color-rose-900: #ffe4e6;
+  --color-sky-50: #0c2536;
+  --color-sky-300: #1a78a6;
+  --color-sky-700: #7dd3fc;
+  --color-sky-800: #bae6fd;
+  --color-blue-300: #2f5fc4;
+  --color-blue-900: #dbeafe;
+  --color-violet-100: #2e2150;
+  --color-violet-800: #ddd6fe;
 }
 
-/* ---------- Admin: forest ----------
- * Olive Leaf #606C38, Black Forest #283618, Cornsilk #FEFAE0,
- * Light Caramel #DDA15E, Copper #BC6C25 */
+/* ---------- Admin: forest (third theme) ----------
+ * Palette (coolors.co/433a3f-3d5a6c-72a98f-8de969-cbef43): Charcoal Plum
+ * #433A3F, Slate Blue #3D5A6C, Sage #72A98F, Bright Green #8DE969,
+ * Lime #CBEF43. Dark theme: the charcoal is the card surface, a deeper
+ * shade of it is the page, near-white with a green tint is the text;
+ * bright green is the action color and lime the focus/hover accent. */
 [data-theme="forest"] {
-  --background: #1f2b10;
-  --foreground: #fefae0;
-  --color-white: #283618;
-  --color-slate-50: #2e3d1b;
-  --color-slate-100: #35461f;
-  --color-slate-200: #4a5c2a;
-  --color-slate-300: #606c38;
-  --color-slate-400: #bc6c25;
-  --color-slate-500: #dda15e;
-  --color-slate-600: #e6bc85;
-  --color-slate-700: #efd6ab;
-  --color-slate-800: #f7e9c9;
-  --color-slate-900: #fefae0;
-  --color-slate-950: #fefae0;
+  --background: #2e282b;
+  --foreground: #f2f7ee;
+  --color-white: #433a3f;
+  --color-slate-50: #4a4146;
+  --color-slate-100: #52484e;
+  --color-slate-200: #5d5359;
+  --color-slate-300: #6e6369;
+  --color-slate-400: #8f9fa9;
+  --color-slate-500: #8fbfa7;
+  --color-slate-600: #a9cfbb;
+  --color-slate-700: #c6e0d2;
+  --color-slate-800: #e2efe7;
+  --color-slate-900: #f2f7ee;
+  --color-slate-950: #f8fbf5;
 
-  --brand: #dda15e;
-  --brand-hover: #e6bc85;
-  --brand-border: #bc6c25;
-  --brand-foreground: #283618;
-  --ring: #dda15e;
-  --whitewater-red: #e0213f;
+  --brand: #8de969;
+  --brand-hover: #cbef43;
+  --brand-border: #72a98f;
+  --brand-foreground: #2e282b;
+  --ring: #cbef43;
+  --brand-mark: #cbef43;
+  --avatar: var(--brand);
+  --avatar-foreground: var(--brand-foreground);
 
-  --color-amber-50: #40300f;
-  --color-amber-100: #574116;
-  --color-amber-200: #6d5220;
-  --color-amber-300: #bc6c25;
-  --color-amber-600: #dda15e;
-  --color-amber-700: #e6bc85;
-  --color-amber-800: #efd3a4;
-  --color-amber-900: #f7e6c4;
-  --color-emerald-50: #2e3d1b;
-  --color-emerald-100: #35461f;
-  --color-emerald-200: #4a5c2a;
-  --color-emerald-600: #a3b465;
-  --color-emerald-700: #bccd85;
-  --color-emerald-800: #d5e2ab;
-  --color-red-50: #491410;
-  --color-red-200: #8c2f24;
-  --color-red-600: #f28b74;
-  --color-red-700: #fbb4a3;
-  --color-rose-50: #4c1420;
-  --color-rose-600: #f38d97;
-  --color-rose-700: #fbb8be;
-  --color-blue-50: #1d2b40;
-  --color-blue-200: #32517a;
-  --color-blue-600: #8db4dd;
-  --color-blue-700: #b3cfea;
-  --color-sky-100: #24425a;
-  --color-sky-200: #2e5a78;
-  --color-sky-900: #d8ecf8;
+  --color-amber-50: #4a3e2c;
+  --color-amber-100: #5a4a32;
+  --color-amber-200: #7a6236;
+  --color-amber-300: #b08a3e;
+  --color-amber-600: #e8c468;
+  --color-amber-700: #f0d488;
+  --color-amber-800: #f6e3aa;
+  --color-amber-900: #fbf0d0;
+  --color-emerald-50: #3a4a40;
+  --color-emerald-100: #405447;
+  --color-emerald-200: #557259;
+  --color-emerald-600: #8de969;
+  --color-emerald-700: #a9ef8c;
+  --color-emerald-800: #cbef43;
+  --color-red-50: #4e2c34;
+  --color-red-200: #8a3f4c;
+  --color-red-600: #f28b95;
+  --color-red-700: #f8b4bb;
+  --color-rose-50: #4f2c3b;
+  --color-rose-600: #f38daa;
+  --color-rose-700: #f9b8ca;
+  --color-blue-50: #33434e;
+  --color-blue-200: #3d5a6c;
+  --color-blue-600: #8fb8d4;
+  --color-blue-700: #b5d1e4;
+  --color-sky-100: #35505f;
+  --color-sky-200: #3d5a6c;
+  --color-sky-900: #dcebf4;
+
+  /* Shades the portal also uses that Bandito leaves at Tailwind's defaults. */
+  --color-amber-400: #cda252;
+  --color-amber-950: #fdf8e8;
+  --color-emerald-400: #72a98f;
+  --color-emerald-900: #e4f7a0;
+  --color-red-100: #5e323b;
+  --color-red-300: #b55362;
+  --color-red-400: #d86d7b;
+  --color-red-800: #fbd0d5;
+  --color-red-900: #fde4e7;
+  --color-rose-100: #5f3346;
+  --color-rose-200: #8a4260;
+  --color-rose-300: #b5587d;
+  --color-rose-900: #fde2ea;
+  --color-sky-50: #30444f;
+  --color-sky-300: #56809a;
+  --color-sky-700: #a5cfe6;
+  --color-sky-800: #c4e0f0;
+  --color-blue-300: #5b84a0;
+  --color-blue-900: #dbe9f3;
+  --color-violet-100: #4d4363;
+  --color-violet-800: #ddd3f5;
 }
 
 /*
@@ -206,12 +270,12 @@
 }
 
 [data-theme="forest"] {
-  --chart-series: #dda15e;
-  --chart-series-hover: #e6bc85;
-  --chart-ordinal-1: #f3dcb8;
-  --chart-ordinal-2: #e6bc85;
-  --chart-ordinal-3: #dda15e;
-  --chart-ordinal-4: #bc6c25;
+  --chart-series: #8de969;
+  --chart-series-hover: #cbef43;
+  --chart-ordinal-1: #cbef43;
+  --chart-ordinal-2: #8de969;
+  --chart-ordinal-3: #72a98f;
+  --chart-ordinal-4: #3d5a6c;
 }
 
 @theme inline {
