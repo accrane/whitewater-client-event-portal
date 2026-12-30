@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   EMAIL_SIGNATURE_TAG,
   appendEmailSignature,
+  findSnippetPlaceholders,
   findUnfilledMergeTags,
   renderSnippetMergeTags,
 } from "../../src/lib/ghl/snippet-merge-tags.ts";
@@ -74,13 +75,13 @@ test("user tags fall back to the event's coordinator without a GHL user match", 
 
 test("tags with no value stay in the text and are reported as unfilled", () => {
   const text = renderSnippetMergeTags(
-    "Hi {{contact.first_name}}, {{opportunity.assigned_to}} from {{business.name}} / {{business.name}}",
+    "Hi {{contact.first_name}}, {{opportunity.assigned_to}} from {{location.phone}} / {{location.phone}}",
     { contact, user: null, event: null },
   );
-  assert.equal(text, "Hi John, {{opportunity.assigned_to}} from {{business.name}} / {{business.name}}");
+  assert.equal(text, "Hi John, {{opportunity.assigned_to}} from {{location.phone}} / {{location.phone}}");
   assert.deepEqual(findUnfilledMergeTags(text), [
     "{{opportunity.assigned_to}}",
-    "{{business.name}}",
+    "{{location.phone}}",
   ]);
 });
 
@@ -90,11 +91,11 @@ test("findUnfilledMergeTags is empty for fully rendered text", () => {
 
 test("the signature tag is left for GHL and never reported as unfilled", () => {
   const text = renderSnippetMergeTags(
-    "Thanks, {{user.first_name}}\n{{ user.email_signature }}\n{{business.name}}",
+    "Thanks, {{user.first_name}}\n{{ user.email_signature }}\n{{location.phone}}",
     { contact, user: { name: "Alex Manager", email: null }, event },
   );
-  assert.equal(text, "Thanks, Alex\n{{ user.email_signature }}\n{{business.name}}");
-  assert.deepEqual(findUnfilledMergeTags(text), ["{{business.name}}"]);
+  assert.equal(text, "Thanks, Alex\n{{ user.email_signature }}\n{{location.phone}}");
+  assert.deepEqual(findUnfilledMergeTags(text), ["{{location.phone}}"]);
 });
 
 test("appendEmailSignature ends the email with GHL's signature tag", () => {
@@ -127,4 +128,37 @@ test("html mode escapes filled values", () => {
     { html: true },
   );
   assert.equal(text, "<p>Hi Sam of Smith &amp; Sons</p>");
+});
+
+test("the contact's assigned user is the coordinator when the event has none", () => {
+  const assignee = { name: "Dana Lake", email: "dana@whitewater.org" };
+  const snippet = "My name is {{user.first_name}}. {{opportunity.assigned_to}}";
+  const nobody = { name: null, email: "manager@example.com" };
+  for (const noCoordinator of [null, { ...event, coordinator: null }]) {
+    assert.equal(
+      renderSnippetMergeTags(snippet, { contact, user: nobody, event: noCoordinator, assignee }),
+      "My name is Dana. Dana Lake",
+    );
+  }
+  assert.equal(
+    renderSnippetMergeTags(snippet, { contact, user: nobody, event, assignee }),
+    "My name is Sam. Sam Rivers",
+  );
+});
+
+test("business.name is the contact's company", () => {
+  assert.equal(
+    renderSnippetMergeTags("Your proposal for {{business.name}}", { contact, user: null, event: null }),
+    "Your proposal for Happy Campers",
+  );
+});
+
+test("typed placeholders are found in text and HTML, web addresses are not", () => {
+  assert.deepEqual(
+    findSnippetPlaceholders(
+      "<p>[Event-specific&nbsp;questions]</p><p>Pay: [<b>FINAL BALANCE LINK</b>] [FINAL BALANCE LINK]</p> [https://whitewater.org/x] [1]",
+    ),
+    ["[Event-specific questions]", "[FINAL BALANCE LINK]"],
+  );
+  assert.deepEqual(findSnippetPlaceholders("Hi Stacie, see you soon."), []);
 });

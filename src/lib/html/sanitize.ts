@@ -112,3 +112,25 @@ export function sanitizeEmailHtml(html: string | null | undefined): string {
       .trim()
   );
 }
+
+// A past email as shown in the conversations drawer. Takes the output of
+// sanitizeEmailHtml (then linkifyHtml), so the only attribute present is a
+// link's href. Blank-line spacers go, since the drawer spaces paragraphs
+// itself; a link printed as its own address shows just the site name; links
+// open in a new tab.
+export function messageDisplayHtml(cleaned: string): string {
+  return cleaned
+    .replace(/&nbsp;|\u00a0/g, " ")
+    .replace(/<p>(?:\s|<br>|<\/?(?:b|strong|i|em|u)>)*<\/p>/g, "")
+    .replace(/(^|<\/(?:p|ul|ol|blockquote)>)(?:\s*<br>)+/g, "$1")
+    .replace(/(?:<br>\s*)+(?=<(?:p|ul|ol|blockquote)>|$)/g, "")
+    .replace(/(?:<br>\s*){3,}/g, "<br><br>")
+    .replace(
+      /<a href="([^"]*)">([\s\S]*?)<\/a>/g,
+      (_, href: string, label: string) => {
+        const site = /^\s*https?:\/\/(?:www\.)?([^/\s?#<]+)\S*\s*$/i.exec(label);
+        return `<a href="${href}" title="${href}" target="_blank" rel="noopener noreferrer">${site ? site[1] : label}</a>`;
+      },
+    )
+    .trim();
+}

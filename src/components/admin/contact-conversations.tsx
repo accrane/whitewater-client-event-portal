@@ -18,7 +18,10 @@ import { SlideOver, SlideOverCloseButton } from "@/components/admin/slide-over";
 import { buttonClasses } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { htmlToText, textToEmailHtml } from "@/lib/ghl/html-text";
-import { findUnfilledMergeTags } from "@/lib/ghl/snippet-merge-tags";
+import {
+  findSnippetPlaceholders,
+  findUnfilledMergeTags,
+} from "@/lib/ghl/snippet-merge-tags";
 import { splitMessageLinks } from "@/lib/ghl/message-links";
 import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 
@@ -27,8 +30,8 @@ import { VENUE_TIME_ZONE } from "@/lib/dates/event-dates";
 // GHL (so replies land in the same Conversations thread staff see there).
 // The reply box can pull in GHL snippets (inserted as editable text), and
 // emails end with a GHL email signature unless the coordinator unticks it.
-// On wide screens the drawer is two columns, thread left and reply box right
-// (so a whole email fits in the box); narrower, the reply box sits under the
+// The drawer covers the screen. On wide screens it is two columns, thread left
+// (the larger) and reply box right; narrower, the reply box sits under the
 // thread.
 
 type DrawerMessage = {
@@ -36,6 +39,8 @@ type DrawerMessage = {
   direction: "inbound" | "outbound";
   messageType: string;
   body: string;
+  // An email's formatting, already sanitized by the server; null shows body.
+  html: string | null;
   subject: string | null;
   dateAdded: string | null;
   emailMessageId: string | null;
@@ -254,13 +259,20 @@ function ConversationsDrawer({
   // so the server can tag the contact for an EC Welcome (see
   // coordinator-intro.ts). Cleared when the box is emptied or sent.
   const [insertedSnippets, setInsertedSnippets] = useState<string[]>([]);
+  // The "[fill this in]" notes those snippets carried. Only these hold up
+  // Send; brackets the coordinator types are left alone.
+  const [snippetPlaceholders, setSnippetPlaceholders] = useState<string[]>([]);
+  const forgetSnippets = () => {
+    setInsertedSnippets([]);
+    setSnippetPlaceholders([]);
+  };
   const changeBody = (next: string) => {
     setBody(next);
-    if (next.trim() === "") setInsertedSnippets([]);
+    if (next.trim() === "") forgetSnippets();
   };
   const changeEmailHtml = (next: string) => {
     setEmailHtml(next);
-    if (next === "") setInsertedSnippets([]);
+    if (next === "") forgetSnippets();
   };
 
   // Snippets load once per drawer open (cached server-side); null until
@@ -379,6 +391,12 @@ function ConversationsDrawer({
     setInsertedSnippets((current) =>
       current.includes(snippet.name) ? current : [...current, snippet.name],
     );
+    setSnippetPlaceholders((current) => [
+      ...new Set([
+        ...current,
+        ...findSnippetPlaceholders(`${snippet.subject ?? ""}\n${snippet.body}`),
+      ]),
+    ]);
     if (channel === "Email") {
       emailEditorRef.current?.insertHtml(
         snippet.html ?? textToEmailHtml(snippet.body),
@@ -405,17 +423,23 @@ function ConversationsDrawer({
     });
   };
 
+  const messageText = channel === "Email" ? `${subject}\n${emailHtml}` : body;
   // Merge tags the server couldn't fill are still in the text; GHL sends
   // each one as a blank, so call them out before the coordinator hits Send.
   // (The email's HTML is checked as is, so a tag inside a link counts too.)
-  const unfilledTags = findUnfilledMergeTags(
-    channel === "Email" ? `${subject}\n${emailHtml}` : body,
+  const unfilledTags = findUnfilledMergeTags(messageText);
+  // Notes from a snippet still waiting for the coordinator's own words. The
+  // client would get them word for word, so they must go before Send.
+  const remainingPlaceholders = findSnippetPlaceholders(messageText).filter(
+    (placeholder) => snippetPlaceholders.includes(placeholder),
   );
 
   const emailText = emailHtml ? htmlToText(emailHtml) : "";
   const channelBlocked = channel === "SMS" ? dnd.sms : dnd.email;
   const canSend =
-    Boolean((channel === "Email" ? emailText : body).trim()) && !channelBlocked;
+    Boolean((channel === "Email" ? emailText : body).trim()) &&
+    !channelBlocked &&
+    remainingPlaceholders.length === 0;
 
   const handleSend = async () => {
     if (!canSend || sending) return;
@@ -455,7 +479,7 @@ function ConversationsDrawer({
         setBody("");
       }
       setSubject("");
-      setInsertedSnippets([]);
+      forgetSnippets();
       // GHL can take a moment to index the new message; a short delay makes
       // the refresh actually show it.
       setTimeout(() => void loadConversations(), 1500);
@@ -482,7 +506,7 @@ function ConversationsDrawer({
       : null;
 
   return (
-    <SlideOver onClose={onClose} size="wide">
+    <SlideOver onClose={onClose} size="full">
       {(requestClose) => (
         <>
         <header className="flex items-start justify-between gap-3 border-b border-slate-200 p-5">
@@ -509,7 +533,7 @@ function ConversationsDrawer({
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-5">
+        <div className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto bg-slate-50 p-5 [scrollbar-color:var(--color-slate-400)_transparent] lg:flex-[3]">
           {loading ? (
             <p className="text-sm text-slate-500">Loading conversations…</p>
           ) : loadError ? (
@@ -527,7 +551,7 @@ function ConversationsDrawer({
                 key={message.id}
               >
                 <div
-                  className={`max-w-[85%] min-w-[60%] overflow-hidden rounded-2xl text-sm ${
+                  className={`max-w-[min(85%,48rem)] min-w-[60%] overflow-hidden rounded-2xl text-sm ${
                     message.direction === "outbound"
                       ? "rounded-br-md bg-slate-900 text-slate-100"
                       : "rounded-bl-md border border-slate-200 bg-white text-slate-800"
@@ -554,16 +578,24 @@ function ConversationsDrawer({
                         {message.subject}
                       </p>
                     ) : null}
-                    <p className="whitespace-pre-wrap break-words leading-5">
-                      {message.body ? (
-                        <MessageBody
-                          body={message.body}
-                          outbound={message.direction === "outbound"}
-                        />
-                      ) : (
-                        "(no text content)"
-                      )}
-                    </p>
+                    {message.html ? (
+                      <div
+                        className="leading-6 [overflow-wrap:anywhere] [&>*+*]:mt-3 [&_a]:font-medium [&_a]:underline! [&_a]:underline-offset-2 [&_blockquote]:border-l-2 [&_blockquote]:border-current/30 [&_blockquote]:pl-3 [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-6 [&_p+p]:mt-3 [&_ul]:list-disc [&_ul]:pl-6"
+                        // Sanitized on the server (messageDisplayHtml).
+                        dangerouslySetInnerHTML={{ __html: message.html }}
+                      />
+                    ) : (
+                      <p className="whitespace-pre-wrap break-words leading-6">
+                        {message.body ? (
+                          <MessageBody
+                            body={message.body}
+                            outbound={message.direction === "outbound"}
+                          />
+                        ) : (
+                          "(no text content)"
+                        )}
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -572,7 +604,7 @@ function ConversationsDrawer({
           <div ref={threadEndRef} />
         </div>
 
-        <footer className="flex min-w-0 flex-col gap-2 border-t border-slate-200 p-4 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:border-l lg:border-t-0 lg:p-5">
+        <footer className="flex min-w-0 flex-col gap-2 border-t border-slate-200 p-4 lg:min-h-0 lg:flex-[2] lg:overflow-y-auto lg:border-l lg:border-t-0 lg:p-5">
           {sendError ? (
             <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
               {sendError}
@@ -668,6 +700,15 @@ function ConversationsDrawer({
               <span className="font-mono">{unfilledTags.join(", ")}</span>.
               Replace {unfilledTags.length === 1 ? "it" : "them"} with the real
               text before sending.
+            </p>
+          ) : null}
+          {remainingPlaceholders.length > 0 ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+              This snippet has {remainingPlaceholders.length === 1 ? "a spot" : "spots"}{" "}
+              for you to fill in:{" "}
+              <span className="font-semibold">{remainingPlaceholders.join(", ")}</span>.
+              Replace or delete {remainingPlaceholders.length === 1 ? "it" : "them"} to
+              send.
             </p>
           ) : null}
           <div className="flex items-start gap-3">

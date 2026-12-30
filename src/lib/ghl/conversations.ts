@@ -12,6 +12,7 @@ import {
   htmlToText,
   linkifyHtml,
   stripQuotedReply,
+  textFromMaybeHtml,
   textToEmailHtml,
   wrapEmailBody,
 } from "@/lib/ghl/html-text";
@@ -19,7 +20,7 @@ import { logIntegrationEvent } from "@/lib/ghl/integration-log";
 import { moveOpportunityToProposalSent } from "@/lib/ghl/opportunity-sync";
 import { hasProposalSnippet } from "@/lib/ghl/proposal-sent";
 import { appendEmailSignature } from "@/lib/ghl/snippet-merge-tags";
-import { sanitizeEmailHtml } from "@/lib/html/sanitize";
+import { messageDisplayHtml, sanitizeEmailHtml } from "@/lib/html/sanitize";
 
 // GHL Conversations API (message history + replies) for the admin event
 // page's conversations drawer. Conversations live per GHL contact, so the
@@ -46,7 +47,12 @@ export type GhlConversationMessage = {
   id: string;
   direction: "inbound" | "outbound";
   messageType: string;
+  // Plain text, line breaks kept.
   body: string;
+  // An email's formatting (paragraphs, lists, bold, links), cleaned and safe
+  // to render. Null for texts, plain emails, and replies whose quoted
+  // history was cut off: those show `body`.
+  html: string | null;
   subject: string | null;
   dateAdded: string | null;
   // Underlying email id (meta.email.messageIds tail) for reply threading.
@@ -141,6 +147,7 @@ async function listConversationMessages(
 
   const messages: GhlConversationMessage[] = [];
   const threads: Promise<GhlConversationMessage[] | null>[] = [];
+  const singles: { message: GhlConversationMessage; emailId: string }[] = [];
 
   for (const raw of rawMessages) {
     if (!raw || typeof raw !== "object") continue;
@@ -167,7 +174,13 @@ async function listConversationMessages(
       id: String(message.id),
       direction: message.direction === "inbound" ? "inbound" : "outbound",
       messageType,
-      body: contentType.includes("html") ? htmlToText(rawBody) : rawBody.trim(),
+      // An email's body here is already plain text, with its line breaks,
+      // though GHL labels it text/html; only real markup is flattened.
+      body: (contentType.includes("html")
+        ? textFromMaybeHtml(rawBody)
+        : rawBody.trim()
+      ).replace(/\n{3,}/g, "\n\n"),
+      html: null,
       subject:
         typeof emailMeta.subject === "string" && emailMeta.subject
           ? emailMeta.subject
@@ -178,18 +191,35 @@ async function listConversationMessages(
 
     // GHL folds a whole email thread into one message row whose body is the
     // first email's — so a client's reply to a portal email would never show.
-    // Expand threads into one message per email; a single-email row is
-    // already accurate. Falls back to the collapsed row if a fetch fails.
+    // Expand threads into one message per email; a single-email row only
+    // needs its formatting. Falls back to the collapsed row if a fetch fails.
     if (emailMessageIds.length > 1) {
       threads.push(
         listThreadEmails(collapsed, emailMessageIds).then(
           (emails) => emails ?? [collapsed],
         ),
       );
+    } else if (emailMessageIds.length === 1) {
+      singles.push({ message: collapsed, emailId: emailMessageIds[0] });
     } else {
       messages.push(collapsed);
     }
   }
+
+  // Newest first, as GHL lists them: the most recent emails get their
+  // formatting, anything older keeps the plain text it came with.
+  threads.push(
+    ...singles.map(async ({ message, emailId }, index) => {
+      if (index >= MAX_FORMATTED_EMAILS) return [message];
+      try {
+        const { text, html } = readEmailBody(await fetchEmail(emailId));
+        return [{ ...message, body: text || message.body, html }];
+      } catch (error) {
+        console.error("GHL email formatting fetch failed", error);
+        return [message];
+      }
+    }),
+  );
 
   for (const emails of await Promise.all(threads)) {
     if (emails) messages.push(...emails);
@@ -205,6 +235,86 @@ async function listConversationMessages(
 // thread are left out rather than fanning out unbounded GHL calls.
 const MAX_THREAD_EMAILS = 20;
 
+// Single emails per conversation fetched for their formatting.
+const MAX_FORMATTED_EMAILS = 40;
+
+type GhlEmail = {
+  body: string;
+  direction: string | null;
+  subject: string | null;
+  dateAdded: string | null;
+};
+
+// A sent email never changes, so each is fetched once per server process:
+// reopening a drawer, or refreshing it after a send, only fetches new ones.
+// Oldest entries drop out past the limit.
+const EMAIL_CACHE_LIMIT = 500;
+const emailCache = new Map<string, GhlEmail>();
+
+// GHL allows 100 requests per 10 seconds; a long history is fetched a few
+// emails at a time.
+const MAX_PARALLEL_EMAILS = 8;
+let activeEmailFetches = 0;
+const waitingEmailFetches: (() => void)[] = [];
+
+// One email with its HTML, which the message list leaves out. Throws when
+// GHL can't supply it.
+async function fetchEmail(emailId: string): Promise<GhlEmail> {
+  const cached = emailCache.get(emailId);
+  if (cached) return cached;
+
+  const { accessToken, apiBaseUrl } = appConfig.ghl;
+  if (!accessToken) throw new Error("GHL_ACCESS_TOKEN is not configured");
+
+  if (activeEmailFetches >= MAX_PARALLEL_EMAILS) {
+    // The finishing fetch hands its slot over, so the count stays as is.
+    await new Promise<void>((resolve) => waitingEmailFetches.push(resolve));
+  } else {
+    activeEmailFetches += 1;
+  }
+  try {
+    const response = await ghlFetch(
+      `${apiBaseUrl}/conversations/messages/email/${encodeURIComponent(emailId)}`,
+      { headers: conversationsHeaders(accessToken) },
+    );
+    if (!response.ok) {
+      throw new Error(`GHL email message fetch failed (${response.status})`);
+    }
+    const data = (await response.json()) as {
+      emailMessage?: Record<string, unknown>;
+    } & Record<string, unknown>;
+    const raw = data.emailMessage ?? data;
+    const email: GhlEmail = {
+      body: typeof raw.body === "string" ? raw.body : "",
+      direction: typeof raw.direction === "string" ? raw.direction : null,
+      subject: typeof raw.subject === "string" && raw.subject ? raw.subject : null,
+      dateAdded: toIsoDate(raw.dateAdded),
+    };
+    // An empty body may still be processing; don't remember it.
+    if (email.body) {
+      emailCache.set(emailId, email);
+      if (emailCache.size > EMAIL_CACHE_LIMIT) {
+        emailCache.delete(emailCache.keys().next().value as string);
+      }
+    }
+    return email;
+  } finally {
+    const next = waitingEmailFetches.shift();
+    if (next) next();
+    else activeEmailFetches -= 1;
+  }
+}
+
+function readEmailBody(email: GhlEmail): { text: string; html: string | null } {
+  const isHtml = /<\/?[a-z][a-z0-9]*(?:\s[^>]*)?\/?>/i.test(email.body);
+  return {
+    text: isHtml ? htmlToText(email.body) : email.body.trim(),
+    html: isHtml
+      ? messageDisplayHtml(linkifyHtml(sanitizeEmailHtml(email.body))) || null
+      : null,
+  };
+}
+
 // The individual emails behind a threaded message row, each as its own
 // message with its real direction and only the newly typed text. Null when
 // any fetch fails, so the caller can keep the collapsed row instead.
@@ -212,24 +322,11 @@ async function listThreadEmails(
   collapsed: GhlConversationMessage,
   emailMessageIds: string[],
 ): Promise<GhlConversationMessage[] | null> {
-  const { accessToken, apiBaseUrl } = appConfig.ghl;
-  if (!accessToken) return null;
-
   try {
     return await Promise.all(
       emailMessageIds.slice(-MAX_THREAD_EMAILS).map(async (emailId) => {
-        const response = await ghlFetch(
-          `${apiBaseUrl}/conversations/messages/email/${encodeURIComponent(emailId)}`,
-          { headers: conversationsHeaders(accessToken) },
-        );
-        if (!response.ok) {
-          throw new Error(`GHL email message fetch failed (${response.status})`);
-        }
-        const data = (await response.json()) as {
-          emailMessage?: Record<string, unknown>;
-        } & Record<string, unknown>;
-        const email = data.emailMessage ?? data;
-        const text = htmlToText(typeof email.body === "string" ? email.body : "");
+        const email = await fetchEmail(emailId);
+        const { text, html } = readEmailBody(email);
         // The thread's first email has no quote to strip; replies do.
         const body =
           emailId === emailMessageIds[0] ? text : stripQuotedReply(text);
@@ -239,11 +336,11 @@ async function listThreadEmails(
           direction: email.direction === "inbound" ? "inbound" : "outbound",
           messageType: collapsed.messageType,
           body: body || "(No new text in this reply.)",
-          subject:
-            typeof email.subject === "string" && email.subject
-              ? email.subject
-              : collapsed.subject,
-          dateAdded: toIsoDate(email.dateAdded) ?? collapsed.dateAdded,
+          // The quote is cut from the text only, so a reply that had one
+          // shows its text.
+          html: body === text ? html : null,
+          subject: email.subject ?? collapsed.subject,
+          dateAdded: email.dateAdded ?? collapsed.dateAdded,
           emailMessageId: emailId,
         } satisfies GhlConversationMessage;
       }),

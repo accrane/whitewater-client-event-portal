@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { sanitizeEmailHtml, sanitizeRichHtml } from "../../src/lib/html/sanitize.ts";
+import { messageDisplayHtml, sanitizeEmailHtml, sanitizeRichHtml } from "../../src/lib/html/sanitize.ts";
 
 test("formatting survives as real HTML, not escaped text", () => {
   const html =
@@ -133,4 +133,22 @@ test("email HTML lifts a list out of the paragraph Chrome puts it in", () => {
     sanitizeEmailHtml("<p>Intro</p><p><ul><li><b>Second</b> line</li></ul></p>"),
     "<p>Intro</p><ul><li><b>Second</b> line</li></ul>",
   );
+});
+
+test("a past email keeps paragraphs, lists and links without spacer gaps", () => {
+  assert.equal(
+    messageDisplayHtml(
+      sanitizeEmailHtml(
+        '<div style="font-size:14px"><p style="margin:0">Hi <b>Cat</b>,</p><br /><p>&nbsp;</p><p>Reminders:</p><ul><li><p>Arrive on time</p></li></ul><br><p><a href="https://www.whitewater.org/a?b=1&amp;c=2">https://www.whitewater.org/a?b=1&amp;c=2</a> or <a href="https://x.org">our site</a></p></div>',
+      ),
+    ),
+    '<p>Hi <b>Cat</b>,</p><p>Reminders:</p><ul><li>Arrive on time</li></ul><p><a href="https://www.whitewater.org/a?b=1&amp;c=2" title="https://www.whitewater.org/a?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">whitewater.org</a> or <a href="https://x.org" title="https://x.org" target="_blank" rel="noopener noreferrer">our site</a></p>',
+  );
+});
+
+test("a past email can't carry scripts or script links", () => {
+  const html = messageDisplayHtml(
+    sanitizeEmailHtml('<p onclick="x()">Hi<img src=x onerror=x()><script>x()</script> <a href="javascript:x()">go</a></p>'),
+  );
+  assert.equal(html, "<p>Hi <a>go</a></p>");
 });

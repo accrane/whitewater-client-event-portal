@@ -18,6 +18,9 @@ export type SnippetMergeContext = {
   } | null;
   // The signed-in portal user, matched to a GHL user by email.
   user: { name: string | null; email: string | null } | null;
+  // The contact's assigned user in GHL: the coordinator when the event has
+  // none stored, or the opportunity has no portal event.
+  assignee?: { name: string | null; email: string | null } | null;
   // The portal event the drawer was opened from (or that the opportunity
   // card belongs to). Null when the contact has no portal event yet.
   event: {
@@ -58,10 +61,12 @@ export function renderSnippetMergeTags(
 ): string {
   const contact = context.contact;
   const event = context.event;
-  const coordinator = event?.coordinator ?? null;
+  const coordinator = event?.coordinator?.name
+    ? event.coordinator
+    : (context.assignee ?? null);
   // {{user.*}} is "the person writing to you". That's the signed-in
   // coordinator; when their login has no GHL user match (a manager sending on
-  // someone's behalf), the event's assigned coordinator stands in.
+  // someone's behalf), the assigned coordinator stands in.
   const sender = context.user?.name
     ? context.user
     : coordinator?.name
@@ -78,6 +83,8 @@ export function renderSnippetMergeTags(
     "contact.phone": contact?.phone,
     "contact.phone_raw": contact?.phone,
     "contact.company_name": contact?.companyName,
+    // GHL's name for the contact's company record.
+    "business.name": contact?.companyName,
     "user.name": sender?.name,
     "user.full_name": sender?.name,
     "user.first_name": senderName.first,
@@ -121,4 +128,19 @@ export function findUnfilledMergeTags(text: string): string[] {
     if (!EMAIL_SIGNATURE_PATTERN.test(match[0])) tags.add(match[0]);
   }
   return [...tags];
+}
+
+// Notes to the sender typed into a snippet in square brackets
+// ("[Event-specific questions]", "[FINAL BALANCE LINK]"). They aren't merge
+// tags, so nothing fills them and they'd reach the client word for word.
+// Takes plain text or HTML; a bracketed web address isn't one.
+export function findSnippetPlaceholders(text: string): string[] {
+  const found = new Set<string>();
+  for (const match of text
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;|\u00a0/g, " ")
+    .matchAll(/\[[a-z][^[\]\n]{1,79}\]/gi)) {
+    if (!/https?:\/\//i.test(match[0])) found.add(match[0]);
+  }
+  return [...found];
 }

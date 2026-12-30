@@ -93,9 +93,13 @@ export async function GET(
         user.email &&
         candidate.email.toLowerCase() === user.email.toLowerCase(),
     );
+    const assignedTo = contact?.assignedTo ?? null;
+    const assignee =
+      ghlUsers.find((candidate) => candidate.id === assignedTo) ?? null;
     const mergeContext: SnippetMergeContext = {
       contact,
       event,
+      assignee,
       user: {
         name: ghlUser?.name ?? null,
         email: ghlUser?.email ?? user.email ?? null,
@@ -104,12 +108,9 @@ export async function GET(
 
     // GHL signs drawer emails with the contact's assigned user, whoever
     // sends them; null when nobody is assigned (no signature goes out).
-    const assignedTo = contact?.assignedTo ?? null;
     const signer = assignedTo
       ? {
-          name:
-            ghlUsers.find((candidate) => candidate.id === assignedTo)?.name ??
-            null,
+          name: assignee?.name ?? null,
           isSender: ghlUser?.id === assignedTo,
         }
       : null;

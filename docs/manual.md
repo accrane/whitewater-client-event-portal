@@ -191,17 +191,20 @@ Details**:
   event's Value. The **Coordinator** can be reassigned here at any time.
 - **Primary contact and conversations** — the top of the Event facilitator
   card shows the person who inquired (name, email, phone, refreshed from GHL
-  each time the page opens). The speech-bubble button opens a wide drawer
-  in two halves: their full GHL email and text history on the left, and the
+  each time the page opens). The speech-bubble button opens a full-screen
+  view: their full GHL email and text history on the left, and the
   reply box (with the snippet menu above it) on the right, tall enough to
   read a whole email before you send it. On a small screen the reply box
-  sits under the history instead. Replies go out **through GHL**, so they
+  sits under the history instead. Close it with the X or the Esc key. Replies go out **through GHL**, so they
   land in the same conversation thread the sales team sees. Notes:
   - When the client replies to one of your emails, their reply shows up here
     as its own message (reopen the drawer to refresh). Only what they typed
     is shown — the quoted copy of your email underneath is left out. Their
     spacing and lists come through as they wrote them, with answers they
     indented under a question shown indented under it.
+  - Past emails show their paragraphs, bullets, bold and links as they were
+    sent. Pictures are left out. In a very long history, the oldest emails
+    may show as plain text.
   - The Email/SMS picker starts on whichever channel the contact last used
     to reach us. A channel the contact has marked Do Not Disturb (texted
     STOP, unsubscribed from email, or had it switched on in GoHighLevel) is
@@ -227,9 +230,9 @@ Details**:
 
     | Tag | Fills in with |
     | --- | --- |
-    | `{{contact.first_name}}`, `{{contact.last_name}}`, `{{contact.name}}`, `{{contact.email}}`, `{{contact.phone}}`, `{{contact.company_name}}` | The contact |
-    | `{{opportunity.assigned_to}}` | The coordinator assigned to the event |
-    | `{{user.first_name}}`, `{{user.last_name}}`, `{{user.name}}`, `{{user.email}}` | You, the person sending. If your portal login doesn't match a GHL user, the event's coordinator is used instead |
+    | `{{contact.first_name}}`, `{{contact.last_name}}`, `{{contact.name}}`, `{{contact.email}}`, `{{contact.phone}}`, `{{contact.company_name}}` (or `{{business.name}}`) | The contact |
+    | `{{opportunity.assigned_to}}` | The coordinator assigned to the event, or to the contact if the event has none |
+    | `{{user.first_name}}`, `{{user.last_name}}`, `{{user.name}}`, `{{user.email}}` | You, the person sending. If your portal login doesn't match a GHL user, the assigned coordinator is used instead |
     | `{{opportunity.groupevent_name}}` | The event name |
     | `{{opportunity.event_date}}` | The event date, written out (November 20, 2026, or November 20–22, 2026 for a multi-day event) |
     | `{{opportunity.portal_link}}` | The client's portal link (only once the portal has been launched) |
@@ -240,6 +243,11 @@ Details**:
     launched, or a tag the portal doesn't know) it stays in the message as
     `{{…}}` and an amber warning lists it under the message box. Replace it
     with the real text before sending, or it reaches the client as a blank.
+
+    Words in square brackets, like `[Event-specific questions]` or
+    `[FINAL BALANCE LINK]`, are **not** tags. They mark a spot for you to
+    write in yourself. Send stays off until you replace or delete each one
+    that came with a snippet.
   - **Who the email comes from:** an email you send from here arrives
     from you, with your name and email address as the sender, whoever the
     contact's assigned coordinator is.
