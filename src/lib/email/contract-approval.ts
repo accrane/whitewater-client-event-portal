@@ -25,7 +25,7 @@ export function buildContractApprovalEmail(input: ContractApprovalEmailInput): {
   const buttonUrl = input.pandadocUrl ?? input.contractsUrl;
   const buttonLabel = input.pandadocUrl ? "Review in PandaDoc" : "Open the contracts";
   const next =
-    "Once it's approved, the portal sends it to the client and tells the coordinator.";
+    "Once it's approved, the portal opens it for signing and emails the event's coordinator.";
 
   const text = [
     `${input.contractName} for ${input.eventName} is waiting for a manager's approval.${by}${total}`,

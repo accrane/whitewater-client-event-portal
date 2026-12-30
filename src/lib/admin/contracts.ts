@@ -10,6 +10,7 @@ import {
 } from "@/lib/admin/events";
 import { formatDisplayDate } from "@/lib/dates";
 import { notifyContractApproval } from "@/lib/email/notify-contract-approval";
+import { notifyContractApproved } from "@/lib/email/notify-contract-approved";
 import { notifyContractRejected } from "@/lib/email/notify-contract-rejected";
 import { formatEventDates, normalizeEventEnd } from "@/lib/dates/event-dates";
 import { appConfig } from "@/lib/env";
@@ -230,6 +231,21 @@ async function claimApprovalStart(contractId: string): Promise<boolean> {
     .update({ status: "approval" })
     .eq("id", contractId)
     .neq("status", "approval")
+    .select("id");
+  if (error) throw new Error(`Unable to update contract: ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
+// The same for the other end of the wait: records that an approved document
+// was sent, and says whether this call was the one that did it. Goes by
+// PandaDoc's own status, because the app status already reads "sent" when the
+// send after an approval failed and is being tried again.
+async function claimApprovalDone(contractId: string): Promise<boolean> {
+  const { data, error } = await createServiceRoleSupabaseClient()
+    .from("event_contracts")
+    .update({ pandadoc_status: "document.sent" })
+    .eq("id", contractId)
+    .or("pandadoc_status.is.null,pandadoc_status.neq.document.sent")
     .select("id");
   if (error) throw new Error(`Unable to update contract: ${error.message}`);
   return (data ?? []).length > 0;
@@ -1039,6 +1055,7 @@ export async function syncContractFromPandaDoc(
   // Approval workflow: once someone approves in PandaDoc the document sits
   // in document.approved until it is sent again. Do that here so the
   // client can sign without the coordinator having to touch PandaDoc.
+  let approvedNow = false;
   if (details.data.status === "document.approved") {
     const sent = await sendPandaDocDocument(row.pandadoc_document_id, {
       subject: row.name,
@@ -1046,6 +1063,8 @@ export async function syncContractFromPandaDoc(
       silent: true,
     });
     if (sent.ok) {
+      // Claimed so a webhook and a page refresh can't both email.
+      approvedNow = await claimApprovalDone(row.id);
       await logIntegrationEvent({
         direction: "PORTAL_TO_PANDADOC",
         eventType: "contract_approved",
@@ -1084,6 +1103,14 @@ export async function syncContractFromPandaDoc(
       submittedBy: updated.revised_by ?? updated.created_by,
       total: updated.grand_total ?? updated.subtotal,
       pandadocUrl: updated.pandadoc_url,
+    });
+  }
+
+  if (approvedNow) {
+    await notifyContractApproved({
+      id: updated.id,
+      eventId: updated.event_id,
+      name: updated.name,
     });
   }
 

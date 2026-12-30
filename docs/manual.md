@@ -18,7 +18,7 @@ Three systems, three jobs:
 | --- | --- |
 | **GoHighLevel** | The CRM. Contacts, opportunities, the Event Sales pipeline, and every email or text that goes to a client. |
 | **This portal** | Where coordinators run the event: room calendar, checklists, schedules, contracts, uploads, and the client's own portal page. |
-| **PandaDoc** | Proposals (sent from GHL) and contracts (sent from the portal), including signing. |
+| **PandaDoc** | Holds the proposals and contracts you build in the portal, and handles manager approval, signing and payment. |
 
 GHL is the system of record. The portal mirrors opportunity details and
 writes coordinator actions back; when the two disagree, GHL wins on the next
@@ -527,8 +527,10 @@ sitting in another table.
   **Contracts** page, where anything waiting sits at the top of Open with an
   **Approve in PandaDoc** button. Danielle and Sarah are emailed when a
   contract starts waiting, with a button that opens it in PandaDoc, and it
-  shows on every manager's bell. Once approved, the portal sends it to the
-  client on the next refresh and the coordinator's bell says so.
+  shows on every manager's bell. Once approved, the portal opens it for
+  signing on the next refresh, and the event's coordinator gets an email and
+  a line on their bell. The client isn't emailed automatically: launch their
+  portal if you haven't yet, then send them the link from Conversations.
 - **If the manager rejects it** in PandaDoc (with or without a note), the
   portal picks that up on its next refresh: the contract shows
   **Rejected by manager** with a small note icon beside the badge — click
@@ -807,7 +809,7 @@ Click it for the list, newest first, and click a line to go straight there.
 | --- | --- | --- |
 | **A client replied** | The event's coordinator (before there's an event, whoever the opportunity is assigned to) | Anyone opening the conversation |
 | **Contract needs approval** | Managers | Approving or rejecting it in PandaDoc |
-| **Contract approved and sent** | The event's coordinator and whoever created the contract | Opening it, or the client signing, or a week passing |
+| **Contract approved and sent** | The event's coordinator (who is also emailed) and whoever created the contract | Opening it, or the client signing, or a week passing |
 | **Contract rejected** | The event's coordinator and whoever created the contract | Editing and re-sending it |
 | **Vendors, uploads, checklist sections or a facilitator to review** | The event's coordinator | Reviewing them, or the event being over |
 
@@ -878,9 +880,9 @@ signing in as them.
 
 ## 4. Contracts and PandaDoc
 
-**Proposals** come from GHL's PandaDoc integration and are read-only in the
-portal (Step 2). **Contracts** are sent from the portal and signed in the
-client's portal (Steps 4b and 6).
+A proposal and a contract are the same document. You build it on the event's
+**Contracts** tab, a manager approves it, and the client signs it in their
+portal (Steps 2, 4b and 6).
 
 ### Setting up a contract template in PandaDoc
 
