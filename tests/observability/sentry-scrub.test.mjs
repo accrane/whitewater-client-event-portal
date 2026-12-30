@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scrubPortalTokens, scrubSentryEvent } from "../../src/lib/observability/sentry-scrub.ts";
+import { scrubPortalTokens, scrubSentryEvent, sentryEnabled } from "../../src/lib/observability/sentry-scrub.ts";
 
 test("portal tokens are removed from paths and full URLs", () => {
   assert.equal(scrubPortalTokens("/e/abc123XYZ"), "/e/[token]");
@@ -39,4 +39,19 @@ test("tokens nested deep in console breadcrumbs are removed", () => {
     contexts: { trace: { data: { "url.full": "https://a.test/e/deep-tok" } } },
   });
   assert.ok(!JSON.stringify(event).includes("deep-tok"));
+});
+
+test("only built copies of the app report, and only with a DSN", () => {
+  const before = process.env.NODE_ENV;
+  try {
+    process.env.NODE_ENV = "production";
+    assert.equal(sentryEnabled("https://key@sentry.test/1"), true);
+    assert.equal(sentryEnabled(""), false);
+    assert.equal(sentryEnabled(undefined), false);
+    process.env.NODE_ENV = "development";
+    assert.equal(sentryEnabled("https://key@sentry.test/1"), false);
+  } finally {
+    if (before === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = before;
+  }
 });

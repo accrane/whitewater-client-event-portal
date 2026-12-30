@@ -44,6 +44,14 @@ function scrubDeep(value: unknown, depth: number): unknown {
   return record;
 }
 
+// Only built copies of the app report. `next dev` never does, even with a DSN
+// in .env.local, so the Sentry list holds real errors only. NODE_ENV is used
+// because Next writes it into the browser code too; Vercel's own variables
+// may be missing there, which would switch production's browser errors off.
+export function sentryEnabled(dsn: string | undefined): boolean {
+  return Boolean(dsn) && process.env.NODE_ENV === "production";
+}
+
 export function sentryEnvironment(): string {
   return process.env.NEXT_PUBLIC_VERCEL_ENV ?? process.env.VERCEL_ENV ?? "development";
 }
